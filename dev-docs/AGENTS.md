@@ -80,8 +80,8 @@ All return `IsingModel` or `InferenceResult`.
 
 Core functions:
 - `compute_magnetizations()`, `compute_correlations()`, `compute_covariances()`
-- Gauge transformations: `row_normalize()`, `symmetrize_matrix()`
-- RMT denoising: `denoise_covariance_rmt()`
+- Matrix utilities: `symmetrize_matrix()`, `zero_diagonal()`
+- Clipping: `clip_magnetizations()` (for numerical stability)
 - Validation: `validate_spin_data()`
 
 ## Development Conventions
@@ -107,6 +107,15 @@ def update_model(model: IsingModel, delta_J: jnp.ndarray) -> None:
 **Vectorization:**
 - Use `eqx.filter_vmap` for vmapping over Equinox modules
 - Use `jax.vmap` for pure JAX functions
+
+**IMPORTANT: Prefer Equinox transformations:**
+Always use Equinox transformations when working with Equinox modules for safety and consistency:
+- `eqx.filter_jit` instead of `jax.jit` (handles PyTree filtering automatically)
+- `eqx.filter_vmap` instead of `jax.vmap` (handles PyTree filtering automatically)
+- `eqx.filter_grad` instead of `jax.grad` (when computing gradients of modules)
+- `eqx.filter_value_and_grad` instead of `jax.value_and_grad` (when computing value and gradient)
+
+Only use raw JAX transformations for pure functions that don't involve Equinox modules.
 
 ### 2. Physics Notation
 
@@ -177,7 +186,7 @@ assert jnp.abs((result - expected) / expected) < 0.01
 
 ### 5. Documentation Requirements
 
-**Docstring format** (NumPy style):
+**Docstring format** (Google style):
 
 ```python
 def function_name(
@@ -191,33 +200,24 @@ def function_name(
     Longer description with implementation details,
     algorithmic notes, and usage guidance.
 
-    Parameters
-    ----------
-    X : jnp.ndarray
-        Data matrix of shape (n_samples, n_spins) with values in {-1, +1}.
-    param : float, optional
-        Parameter description. Default is 1.0.
-    key : jnp.ndarray
-        JAX random key (keyword-only argument).
+    Args:
+        X (jnp.ndarray): Data matrix of shape (n_samples, n_spins) with values in {-1, +1}.
+        param (float, optional): Parameter description. Default is 1.0.
+        key (jnp.ndarray): JAX random key (keyword-only argument).
 
-    Returns
-    -------
-    IsingModel
-        Fitted Ising model.
+    Returns:
+        IsingModel: Fitted Ising model.
 
-    Examples
-    --------
-    >>> import jax
-    >>> key = jax.random.PRNGKey(0)
-    >>> result = function_name(data, key=key)
+    Examples:
+        >>> import jax
+        >>> key = jax.random.PRNGKey(0)
+        >>> result = function_name(data, key=key)
 
-    Notes
-    -----
-    Implementation details, complexity analysis, or theoretical background.
+    Notes:
+        Implementation details, complexity analysis, or theoretical background.
 
-    References
-    ----------
-    .. [1] Author et al. (Year) - Paper title
+    References:
+        .. [1] Author et al. (Year) - Paper title
     """
 ```
 
@@ -395,8 +395,9 @@ For implementation questions:
 When implementing features:
 
 - [ ] Write type hints for all public functions
-- [ ] Add NumPy-style docstrings with examples
+- [ ] Add Google-style docstrings with examples
 - [ ] Use JAX-compatible functional code
+- [ ] Use Equinox transformations (eqx.filter_jit, eqx.filter_vmap, etc.) for modules
 - [ ] Handle edge cases and validate inputs
 - [ ] Write comprehensive tests (>80% coverage target)
 - [ ] Run `ruff check` and `ruff format`

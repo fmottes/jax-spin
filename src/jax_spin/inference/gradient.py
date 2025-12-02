@@ -43,14 +43,10 @@ from jax_spin.stats import compute_correlations, compute_magnetizations, validat
 class InferenceResult:
     """Result from gradient-based inference.
 
-    Attributes
-    ----------
-    model : IsingModel
-        Inferred Ising model.
-    losses : jnp.ndarray
-        Training losses per epoch (length may be < n_epochs if stopped early).
-    n_epochs_completed : int
-        Number of epochs completed.
+    Attributes:
+        model (IsingModel): Inferred Ising model.
+        losses (jnp.ndarray): Training losses per epoch (length may be < n_epochs if stopped early).
+        n_epochs_completed (int): Number of epochs completed.
     """
 
     model: IsingModel
@@ -61,15 +57,11 @@ class InferenceResult:
 def _symmetrize_gradient(grad: IsingModel) -> IsingModel:
     """Enforce J symmetry and zero diagonal on gradient.
 
-    Parameters
-    ----------
-    grad : IsingModel
-        Gradient to symmetrize.
+    Args:
+        grad (IsingModel): Gradient to symmetrize.
 
-    Returns
-    -------
-    IsingModel
-        Symmetrized gradient with J_ii = 0.
+    Returns:
+        IsingModel: Symmetrized gradient with J_ii = 0.
     """
     J_sym = (grad.J + grad.J.T) / 2
     J_sym = J_sym.at[jnp.diag_indices_from(J_sym)].set(0)
@@ -83,19 +75,13 @@ def _initialize_model(
 ) -> IsingModel:
     """Initialize model for gradient-based inference.
 
-    Parameters
-    ----------
-    n_spins : int
-        Number of spins.
-    initial_model : IsingModel | None
-        Pre-initialized model. If None, random initialization is used.
-    key : jnp.ndarray
-        JAX random key for initialization.
+    Args:
+        n_spins (int): Number of spins.
+        initial_model (IsingModel | None): Pre-initialized model. If None, random initialization is used.
+        key (jnp.ndarray): JAX random key for initialization.
 
-    Returns
-    -------
-    IsingModel
-        Initialized model.
+    Returns:
+        IsingModel: Initialized model.
     """
     if initial_model is not None:
         return initial_model
@@ -134,93 +120,73 @@ def fit_mcmc_mle(
     estimated by MCMC sampling from the current model. This is the standard
     approach for training Boltzmann machines.
 
-    Parameters
-    ----------
-    X : jnp.ndarray
-        Observed spin configurations of shape (n_samples, n_spins).
-    n_epochs : int, optional
-        Number of gradient updates. Default is 1000.
-    burn_in : int, optional
-        MCMC burn-in steps before collecting samples. Default is 100.
-    thinning : int, optional
-        MCMC thinning (steps between samples). Default is 10.
-    n_samples : int, optional
-        Number of MCMC samples per gradient estimate. Default is 100.
-    learning_rate : float, optional
-        Learning rate for optimizer. Default is 1e-3.
-    l1_reg : float, optional
-        L1 regularization strength. Default is 0.0 (no regularization).
-    l2_reg : float, optional
-        L2 regularization strength. Default is 0.0 (no regularization).
-    optimizer : Callable, optional
-        Optax optimizer factory. Default is optax.adam.
-    initial_model : IsingModel | None, optional
-        Initial model. If None, uses random initialization. Default is None.
-    key : jnp.ndarray
-        JAX random key.
-    verbose : bool, optional
-        If True, show progress bar. Default is True.
-    validate : bool, optional
-        If True, validate input data. Default is True.
+    Args:
+        X (jnp.ndarray): Observed spin configurations of shape (n_samples, n_spins).
+        n_epochs (int, optional): Number of gradient updates. Default is 1000.
+        burn_in (int, optional): MCMC burn-in steps before collecting samples. Default is 100.
+        thinning (int, optional): MCMC thinning (steps between samples). Default is 10.
+        n_samples (int, optional): Number of MCMC samples per gradient estimate. Default is 100.
+        learning_rate (float, optional): Learning rate for optimizer. Default is 1e-3.
+        l1_reg (float, optional): L1 regularization strength. Default is 0.0 (no regularization).
+        l2_reg (float, optional): L2 regularization strength. Default is 0.0 (no regularization).
+        optimizer (Callable, optional): Optax optimizer factory. Default is optax.adam.
+        initial_model (IsingModel | None, optional): Initial model. If None, uses random initialization. Default is None.
+        key (jnp.ndarray): JAX random key.
+        verbose (bool, optional): If True, show progress bar. Default is True.
+        validate (bool, optional): If True, validate input data. Default is True.
 
-    Returns
-    -------
-    InferenceResult
-        Result containing inferred model and training losses.
+    Returns:
+        InferenceResult: Result containing inferred model and training losses.
 
-    Notes
-    -----
-    The log-likelihood gradient for the Ising model is:
+    Notes:
+        The log-likelihood gradient for the Ising model is:
 
-    .. math::
-        \\frac{\\partial \\log L}{\\partial J_{ij}} = \\langle s_i s_j \\rangle_\\text{data}
-                                                      - \\langle s_i s_j \\rangle_\\text{model}
+        .. math::
+            \\frac{\\partial \\log L}{\\partial J_{ij}} = \\langle s_i s_j \\rangle_\\text{data}
+                                                          - \\langle s_i s_j \\rangle_\\text{model}
 
-        \\frac{\\partial \\log L}{\\partial h_i} = \\langle s_i \\rangle_\\text{data}
-                                                  - \\langle s_i \\rangle_\\text{model}
+            \\frac{\\partial \\log L}{\\partial h_i} = \\langle s_i \\rangle_\\text{data}
+                                                      - \\langle s_i \\rangle_\\text{model}
 
-    The model statistics are estimated by MCMC sampling. This is *gradient ascent*
-    (maximizing likelihood), so we negate gradients for optax which minimizes.
+        The model statistics are estimated by MCMC sampling. This is *gradient ascent*
+        (maximizing likelihood), so we negate gradients for optax which minimizes.
 
-    **Advantages:**
-    - Theoretically principled (MLE)
-    - Asymptotically efficient estimator
-    - Works for any system size
+        **Advantages:**
+        - Theoretically principled (MLE)
+        - Asymptotically efficient estimator
+        - Works for any system size
 
-    **Disadvantages:**
-    - Expensive (requires MCMC per gradient)
-    - Slow convergence for large systems
-    - Can be unstable without careful tuning
+        **Disadvantages:**
+        - Expensive (requires MCMC per gradient)
+        - Slow convergence for large systems
+        - Can be unstable without careful tuning
 
-    **Best for:**
-    - Small to medium systems (N < 50)
-    - When computational budget allows
-    - Research/benchmarking against other methods
+        **Best for:**
+        - Small to medium systems (N < 50)
+        - When computational budget allows
+        - Research/benchmarking against other methods
 
-    Examples
-    --------
-    >>> import jax
-    >>> import jax.numpy as jnp
-    >>> from jax_spin.inference.gradient import fit_mcmc_mle
-    >>>
-    >>> # Generate synthetic data
-    >>> key = jax.random.PRNGKey(0)
-    >>> X = jnp.array([[1, 1, -1], [1, -1, 1], [-1, 1, 1], [-1, -1, -1]])
-    >>>
-    >>> # Infer model
-    >>> result = fit_mcmc_mle(X, n_epochs=100, key=key, verbose=False)
-    >>> print(result.model.J.shape)  # (3, 3)
-    >>> print(result.losses.shape)   # (100,)
+    Examples:
+        >>> import jax
+        >>> import jax.numpy as jnp
+        >>> from jax_spin.inference.gradient import fit_mcmc_mle
+        >>>
+        >>> # Generate synthetic data
+        >>> key = jax.random.PRNGKey(0)
+        >>> X = jnp.array([[1, 1, -1], [1, -1, 1], [-1, 1, 1], [-1, -1, -1]])
+        >>>
+        >>> # Infer model
+        >>> result = fit_mcmc_mle(X, n_epochs=100, key=key, verbose=False)
+        >>> print(result.model.J.shape)  # (3, 3)
+        >>> print(result.losses.shape)   # (100,)
 
-    See Also
-    --------
-    fit_snis_mle : More sample-efficient SNIS variant
-    fit_pseudolikelihood : Sampling-free alternative
+    See Also:
+        fit_snis_mle: More sample-efficient SNIS variant
+        fit_pseudolikelihood: Sampling-free alternative
 
-    References
-    ----------
-    .. [1] Ackley, Hinton, & Sejnowski (1985) - Original Boltzmann machine learning
-    .. [2] Nguyen et al. (2017) - Review of inverse Ising methods
+    References:
+        .. [1] Ackley, Hinton, & Sejnowski (1985) - Original Boltzmann machine learning
+        .. [2] Nguyen et al. (2017) - Review of inverse Ising methods
     """
     if validate:
         validate_spin_data(X)
@@ -341,87 +307,70 @@ def fit_pseudolikelihood(
     joint probability P(s). This is much faster than MCMC-MLE but less
     statistically efficient.
 
-    Parameters
-    ----------
-    X : jnp.ndarray
-        Observed spin configurations of shape (n_samples, n_spins).
-    n_epochs : int, optional
-        Number of gradient updates. Default is 1000.
-    learning_rate : float, optional
-        Learning rate for optimizer. Default is 1e-3.
-    l1_reg : float, optional
-        L1 regularization strength. Default is 0.0.
-    l2_reg : float, optional
-        L2 regularization strength. Default is 0.0.
-    optimizer : Callable, optional
-        Optax optimizer factory. Default is optax.adam.
-    initial_model : IsingModel | None, optional
-        Initial model. If None, uses random initialization. Default is None.
-    key : jnp.ndarray
-        JAX random key.
-    verbose : bool, optional
-        If True, show progress bar. Default is True.
-    validate : bool, optional
-        If True, validate input data. Default is True.
+    Args:
+        X (jnp.ndarray): Observed spin configurations of shape (n_samples, n_spins).
+        n_epochs (int, optional): Number of gradient updates. Default is 1000.
+        learning_rate (float, optional): Learning rate for optimizer. Default is 1e-3.
+        l1_reg (float, optional): L1 regularization strength. Default is 0.0.
+        l2_reg (float, optional): L2 regularization strength. Default is 0.0.
+        optimizer (Callable, optional): Optax optimizer factory. Default is optax.adam.
+        initial_model (IsingModel | None, optional): Initial model. If None, uses random initialization. Default is None.
+        key (jnp.ndarray): JAX random key.
+        verbose (bool, optional): If True, show progress bar. Default is True.
+        validate (bool, optional): If True, validate input data. Default is True.
 
-    Returns
-    -------
-    InferenceResult
-        Result containing inferred model and training losses.
+    Returns:
+        InferenceResult: Result containing inferred model and training losses.
 
-    Notes
-    -----
-    The pseudolikelihood is:
+    Notes:
+        The pseudolikelihood is:
 
-    .. math::
-        PL(\\theta) = \\prod_n \\prod_i P(s_i^n | s_{-i}^n, \\theta)
+        .. math::
+            PL(\\theta) = \\prod_n \\prod_i P(s_i^n | s_{-i}^n, \\theta)
 
-    For the Ising model:
+        For the Ising model:
 
-    .. math::
-        P(s_i | s_{-i}) = \\sigma(s_i \\cdot h_{\\text{eff}, i})
+        .. math::
+            P(s_i | s_{-i}) = \\sigma(s_i \\cdot h_{\\text{eff}, i})
 
-        h_{\\text{eff}, i} = h_i + \\sum_j J_{ij} s_j
+            h_{\\text{eff}, i} = h_i + \\sum_j J_{ij} s_j
 
-    where :math:`\\sigma(x) = 1/(1 + e^{-2x})`.
+        where :math:`\\sigma(x) = 1/(1 + e^{-2x})`.
 
-    The negative log-pseudolikelihood is:
+        The negative log-pseudolikelihood is:
 
-    .. math::
-        -\\log PL = \\sum_n \\sum_i \\log(1 + e^{-2 s_i h_{\\text{eff}, i}})
+        .. math::
+            -\\log PL = \\sum_n \\sum_i \\log(1 + e^{-2 s_i h_{\\text{eff}, i}})
 
-    **Advantages:**
-    - Very fast (no sampling required)
-    - Scales to large systems (N > 1000)
-    - Stable convergence
-    - JIT-compilable with automatic differentiation
+        **Advantages:**
+        - Very fast (no sampling required)
+        - Scales to large systems (N > 1000)
+        - Stable convergence
+        - JIT-compilable with automatic differentiation
 
-    **Disadvantages:**
-    - Less statistically efficient than MLE
-    - Biased for small sample sizes
-    - May underestimate correlations
+        **Disadvantages:**
+        - Less statistically efficient than MLE
+        - Biased for small sample sizes
+        - May underestimate correlations
 
-    **Best for:**
-    - Large systems where MCMC is prohibitive
-    - Quick baseline estimates
-    - When speed is critical
+        **Best for:**
+        - Large systems where MCMC is prohibitive
+        - Quick baseline estimates
+        - When speed is critical
 
-    Examples
-    --------
-    >>> from jax_spin.inference.gradient import fit_pseudolikelihood
-    >>>
-    >>> result = fit_pseudolikelihood(X, n_epochs=500, key=key, verbose=False)
-    >>> # Much faster than MCMC-MLE
+    Examples:
+        >>> from jax_spin.inference.gradient import fit_pseudolikelihood
+        >>>
+        >>> result = fit_pseudolikelihood(X, n_epochs=500, key=key, verbose=False)
+        >>> # Much faster than MCMC-MLE
 
-    See Also
-    --------
-    fit_mcmc_mle : More accurate but slower MLE
-    fit_snis_mle : Sample-efficient SNIS alternative
+    See Also:
+        fit_mcmc_mle: More accurate but slower MLE
+        fit_snis_mle: Sample-efficient SNIS alternative
 
-    References
-    ----------
-    .. [1] Besag (1975) - Original pseudolikelihood paper
-    .. [2] Aurell & Ekeberg (2012) - Inverse Ising via pseudolikelihood
+    References:
+        .. [1] Besag (1975) - Original pseudolikelihood paper
+        .. [2] Aurell & Ekeberg (2012) - Inverse Ising via pseudolikelihood
     """
     if validate:
         validate_spin_data(X)
@@ -509,105 +458,83 @@ def fit_snis_mle(
     only resampling when the effective sample size (ESS) drops below a threshold.
     This can be much more sample-efficient than naive MCMC-MLE.
 
-    Parameters
-    ----------
-    X : jnp.ndarray
-        Observed spin configurations of shape (n_samples, n_spins).
-    n_epochs : int, optional
-        Number of gradient updates. Default is 1000.
-    burn_in : int, optional
-        MCMC burn-in steps. Default is 100.
-    thinning : int, optional
-        MCMC thinning steps. Default is 10.
-    n_samples : int, optional
-        Number of samples to draw when resampling. Default is 100.
-    ess_threshold : float, optional
-        Resample when ESS/n_samples < threshold. Default is 0.5.
-    ess_type : str, optional
-        ESS metric: "variance" (1/Σw²) or "perplexity" (exp(-Σw log w)).
-        Default is "perplexity".
-    learning_rate : float, optional
-        Learning rate. Default is 1e-3.
-    l1_reg : float, optional
-        L1 regularization. Default is 0.0.
-    l2_reg : float, optional
-        L2 regularization. Default is 0.0.
-    optimizer : Callable, optional
-        Optax optimizer factory. Default is optax.adam.
-    initial_model : IsingModel | None, optional
-        Initial model. If None, random initialization. Default is None.
-    key : jnp.ndarray
-        JAX random key.
-    verbose : bool, optional
-        Show progress bar. Default is True.
-    validate : bool, optional
-        Validate input. Default is True.
+    Args:
+        X (jnp.ndarray): Observed spin configurations of shape (n_samples, n_spins).
+        n_epochs (int, optional): Number of gradient updates. Default is 1000.
+        burn_in (int, optional): MCMC burn-in steps. Default is 100.
+        thinning (int, optional): MCMC thinning steps. Default is 10.
+        n_samples (int, optional): Number of samples to draw when resampling. Default is 100.
+        ess_threshold (float, optional): Resample when ESS/n_samples < threshold. Default is 0.5.
+        ess_type (str, optional): ESS metric: "variance" (1/Σw²) or "perplexity" (exp(-Σw log w)).
+            Default is "perplexity".
+        learning_rate (float, optional): Learning rate. Default is 1e-3.
+        l1_reg (float, optional): L1 regularization. Default is 0.0.
+        l2_reg (float, optional): L2 regularization. Default is 0.0.
+        optimizer (Callable, optional): Optax optimizer factory. Default is optax.adam.
+        initial_model (IsingModel | None, optional): Initial model. If None, random initialization. Default is None.
+        key (jnp.ndarray): JAX random key.
+        verbose (bool, optional): Show progress bar. Default is True.
+        validate (bool, optional): Validate input. Default is True.
 
-    Returns
-    -------
-    InferenceResult
-        Result with inferred model and losses.
+    Returns:
+        InferenceResult: Result with inferred model and losses.
 
-    Notes
-    -----
-    SNIS reweights samples from a reference distribution P_ref to estimate
-    expectations under the current model P_model:
+    Notes:
+        SNIS reweights samples from a reference distribution P_ref to estimate
+        expectations under the current model P_model:
 
-    .. math::
-        \\langle f(s) \\rangle_{\\text{model}} \\approx \\sum_i w_i f(s_i)
+        .. math::
+            \\langle f(s) \\rangle_{\\text{model}} \\approx \\sum_i w_i f(s_i)
 
-    where the normalized importance weights are:
+        where the normalized importance weights are:
 
-    .. math::
-        w_i = \\frac{\\exp(-E_{\\text{model}}(s_i) + E_{\\text{ref}}(s_i))}
-                   {\\sum_j \\exp(-E_{\\text{model}}(s_j) + E_{\\text{ref}}(s_j))}
+        .. math::
+            w_i = \\frac{\\exp(-E_{\\text{model}}(s_i) + E_{\\text{ref}}(s_i))}
+                       {\\sum_j \\exp(-E_{\\text{model}}(s_j) + E_{\\text{ref}}(s_j))}
 
-    The effective sample size (ESS) measures how much information the weighted
-    samples contain. When ESS is low, the samples are reweighted from an
-    outdated reference and should be regenerated.
+        The effective sample size (ESS) measures how much information the weighted
+        samples contain. When ESS is low, the samples are reweighted from an
+        outdated reference and should be regenerated.
 
-    **ESS Metrics:**
+        **ESS Metrics:**
 
-    - Variance: :math:`\\text{ESS} = 1 / \\sum_i w_i^2`
-    - Perplexity: :math:`\\text{ESS} = \\exp(-\\sum_i w_i \\log w_i)`
+        - Variance: :math:`\\text{ESS} = 1 / \\sum_i w_i^2`
+        - Perplexity: :math:`\\text{ESS} = \\exp(-\\sum_i w_i \\log w_i)`
 
-    **Advantages over MCMC-MLE:**
-    - More sample-efficient (reuses samples)
-    - Fewer MCMC runs required
-    - Can be much faster in practice
+        **Advantages over MCMC-MLE:**
+        - More sample-efficient (reuses samples)
+        - Fewer MCMC runs required
+        - Can be much faster in practice
 
-    **Disadvantages:**
-    - More complex to implement
-    - ESS threshold requires tuning
-    - Can be unstable if ESS threshold too low
+        **Disadvantages:**
+        - More complex to implement
+        - ESS threshold requires tuning
+        - Can be unstable if ESS threshold too low
 
-    **Best for:**
-    - Medium systems (N = 20-100)
-    - When sampling is expensive
-    - When gradient variance is high
+        **Best for:**
+        - Medium systems (N = 20-100)
+        - When sampling is expensive
+        - When gradient variance is high
 
-    Examples
-    --------
-    >>> from jax_spin.inference.gradient import fit_snis_mle
-    >>>
-    >>> result = fit_snis_mle(
-    ...     X,
-    ...     n_epochs=1000,
-    ...     ess_threshold=0.5,
-    ...     key=key,
-    ...     verbose=True
-    ... )
-    >>> # Will print resampling statistics
+    Examples:
+        >>> from jax_spin.inference.gradient import fit_snis_mle
+        >>>
+        >>> result = fit_snis_mle(
+        ...     X,
+        ...     n_epochs=1000,
+        ...     ess_threshold=0.5,
+        ...     key=key,
+        ...     verbose=True
+        ... )
+        >>> # Will print resampling statistics
 
-    See Also
-    --------
-    fit_mcmc_mle : Standard MCMC-MLE
-    fit_pseudolikelihood : Sampling-free alternative
+    See Also:
+        fit_mcmc_mle: Standard MCMC-MLE
+        fit_pseudolikelihood: Sampling-free alternative
 
-    References
-    ----------
-    .. [1] Burda et al. (2015) - Importance weighted autoencoders
-    .. [2] Ionides (2008) - Truncated importance sampling
+    References:
+        .. [1] Burda et al. (2015) - Importance weighted autoencoders
+        .. [2] Ionides (2008) - Truncated importance sampling
     """
     if validate:
         validate_spin_data(X)

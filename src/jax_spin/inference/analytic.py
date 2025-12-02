@@ -4,16 +4,15 @@ This module implements fast, non-iterative approximations for inferring Ising mo
 parameters from observed spin configurations. These methods avoid the computational
 cost of sampling-based approaches by using mean-field-like approximations.
 
-References
-----------
-.. [1] Kappen, H. J., & Rodríguez, F. B. (1998). "Efficient learning in Boltzmann
-       machines using linear response theory." Neural Computation, 10(5), 1137-1156.
+References:
+    .. [1] Kappen, H. J., & Rodríguez, F. B. (1998). "Efficient learning in Boltzmann
+           machines using linear response theory." Neural Computation, 10(5), 1137-1156.
 
-.. [2] Thouless, D. J., Anderson, P. W., & Palmer, R. G. (1977). "Solution of
-       'solvable model of a spin glass'." Philosophical Magazine, 35(3), 593-601.
+    .. [2] Thouless, D. J., Anderson, P. W., & Palmer, R. G. (1977). "Solution of
+           'solvable model of a spin glass'." Philosophical Magazine, 35(3), 593-601.
 
-.. [3] Cocco, S., & Monasson, R. (2012). "Adaptive cluster expansion for inferring
-       Boltzmann machines with noisy data." Physical Review Letters, 106, 090601.
+    .. [3] Cocco, S., & Monasson, R. (2012). "Adaptive cluster expansion for inferring
+           Boltzmann machines with noisy data." Physical Review Letters, 106, 090601.
 """
 
 import jax
@@ -43,74 +42,66 @@ def fit_mean_field(
     approximates the coupling matrix as the negative inverse of the covariance
     matrix. This is the fastest but least accurate method.
 
-    Parameters
-    ----------
-    X : jnp.ndarray
-        Observed spin configurations of shape (n_samples, n_spins) with values
-        in {-1, +1}.
-    l2_regularization : float, optional
-        L2 regularization strength added to the covariance matrix diagonal for
-        numerical stability. Larger values bias toward sparser solutions.
-        Default is 1e-8 (small regularization to prevent singular matrices).
-    validate : bool, optional
-        If True, validate that X contains binary spins. Default is True.
+    Args:
+        X (jnp.ndarray): Observed spin configurations of shape (n_samples, n_spins)
+            with values in {-1, +1}.
+        l2_regularization (float, optional): L2 regularization strength added to the
+            covariance matrix diagonal for numerical stability. Larger values bias
+            toward sparser solutions. Default is 1e-8 (small regularization to
+            prevent singular matrices).
+        validate (bool, optional): If True, validate that X contains binary spins.
+            Default is True.
 
-    Returns
-    -------
-    IsingModel
-        Inferred Ising model with parameters J (couplings) and h (fields).
+    Returns:
+        IsingModel: Inferred Ising model with parameters J (couplings) and h (fields).
 
-    Notes
-    -----
-    The Mean Field approximation assumes:
+    Notes:
+        The Mean Field approximation assumes:
 
-    .. math::
-        P(s) \\approx \\prod_i P(s_i)
+        .. math::
+            P(s) \\approx \\prod_i P(s_i)
 
-    Leading to the self-consistent equations:
+        Leading to the self-consistent equations:
 
-    .. math::
-        m_i = \\tanh(h_i + \\sum_j J_{ij} m_j)
+        .. math::
+            m_i = \\tanh(h_i + \\sum_j J_{ij} m_j)
 
-    where :math:`m_i = \\langle s_i \\rangle` is the magnetization.
+        where :math:`m_i = \\langle s_i \\rangle` is the magnetization.
 
-    The inverse problem gives:
+        The inverse problem gives:
 
-    .. math::
-        J \\approx -C^{-1}, \\quad h_i = \\text{arctanh}(m_i) - \\sum_j J_{ij} m_j
+        .. math::
+            J \\approx -C^{-1}, \\quad h_i = \\text{arctanh}(m_i) - \\sum_j J_{ij} m_j
 
-    where C is the covariance matrix.
+        where C is the covariance matrix.
 
-    **Limitations:**
-    - Assumes weak correlations
-    - Underestimates coupling strengths
-    - Poor for frustrated systems
+        **Limitations:**
+        - Assumes weak correlations
+        - Underestimates coupling strengths
+        - Poor for frustrated systems
 
-    **Best for:**
-    - Quick baseline estimates
-    - Weakly interacting systems
-    - High-temperature regimes
+        **Best for:**
+        - Quick baseline estimates
+        - Weakly interacting systems
+        - High-temperature regimes
 
-    Examples
-    --------
-    >>> import jax.numpy as jnp
-    >>> from jax_spin.inference.analytic import fit_mean_field
-    >>>
-    >>> # Generate synthetic data
-    >>> X = jnp.array([[1, 1, -1], [1, -1, 1], [-1, 1, 1], [-1, -1, -1]])
-    >>>
-    >>> # Infer model
-    >>> model = fit_mean_field(X)
-    >>> print(model.J.shape)  # (3, 3)
+    Examples:
+        >>> import jax.numpy as jnp
+        >>> from jax_spin.inference.analytic import fit_mean_field
+        >>>
+        >>> # Generate synthetic data
+        >>> X = jnp.array([[1, 1, -1], [1, -1, 1], [-1, 1, 1], [-1, -1, -1]])
+        >>>
+        >>> # Infer model
+        >>> model = fit_mean_field(X)
+        >>> print(model.J.shape)  # (3, 3)
 
-    See Also
-    --------
-    fit_tap : More accurate TAP approximation
-    fit_independent_pair : Pairwise approximation
+    See Also:
+        fit_tap: More accurate TAP approximation
+        fit_independent_pair: Pairwise approximation
 
-    References
-    ----------
-    .. [1] Kappen & Rodríguez (1998) - Mean field learning in Boltzmann machines
+    References:
+        .. [1] Kappen & Rodríguez (1998) - Mean field learning in Boltzmann machines
     """
     if validate:
         validate_spin_data(X)
@@ -154,83 +145,72 @@ def fit_tap(
     by including the Onsager reaction term, which accounts for a spin's indirect
     influence on itself through its neighbors.
 
-    Parameters
-    ----------
-    X : jnp.ndarray
-        Observed spin configurations of shape (n_samples, n_spins).
-    l2_regularization : float, optional
-        L2 regularization for covariance matrix. Default is 1e-8.
-    n_iter : int, optional
-        Maximum number of iterations for field updates. Default is 100.
-    damping : float, optional
-        Damping factor in (0, 1] for iterative updates. Smaller values are
-        more stable but slower. Default is 0.1.
-    tol : float, optional
-        Convergence tolerance for field updates. Iteration stops when
-        ||h_new - h_old|| < tol. Default is 1e-6.
-    validate : bool, optional
-        If True, validate input data. Default is True.
+    Args:
+        X (jnp.ndarray): Observed spin configurations of shape (n_samples, n_spins).
+        l2_regularization (float, optional): L2 regularization for covariance matrix.
+            Default is 1e-8.
+        n_iter (int, optional): Maximum number of iterations for field updates.
+            Default is 100.
+        damping (float, optional): Damping factor in (0, 1] for iterative updates.
+            Smaller values are more stable but slower. Default is 0.1.
+        tol (float, optional): Convergence tolerance for field updates. Iteration
+            stops when ||h_new - h_old|| < tol. Default is 1e-6.
+        validate (bool, optional): If True, validate input data. Default is True.
 
-    Returns
-    -------
-    IsingModel
-        Inferred Ising model.
+    Returns:
+        IsingModel: Inferred Ising model.
 
-    Notes
-    -----
-    The TAP equations include the Onsager reaction term:
+    Notes:
+        The TAP equations include the Onsager reaction term:
 
-    .. math::
-        m_i = \\tanh\\left(h_i + \\sum_j J_{ij} m_j - m_i \\sum_j J_{ij}^2 (1-m_j^2)\\right)
+        .. math::
+            m_i = \\tanh\\left(h_i + \\sum_j J_{ij} m_j - m_i \\sum_j J_{ij}^2 (1-m_j^2)\\right)
 
-    Inverting gives:
+        Inverting gives:
 
-    .. math::
-        h_i = \\text{arctanh}(m_i) - \\sum_j J_{ij} m_j + m_i \\sum_j J_{ij}^2(1-m_j^2)
+        .. math::
+            h_i = \\text{arctanh}(m_i) - \\sum_j J_{ij} m_j + m_i \\sum_j J_{ij}^2(1-m_j^2)
 
-    The reaction term :math:`m_i \\sum_j J_{ij}^2(1-m_j^2)` captures the cavity
-    field correction.
+        The reaction term :math:`m_i \\sum_j J_{ij}^2(1-m_j^2)` captures the cavity
+        field correction.
 
-    **Implementation**: This uses the "practical TAP" approach for inverse problems
-    where couplings are obtained from the inverse covariance matrix (as in Mean Field)
-    and fields are iteratively refined with the Onsager reaction term. This is the
-    standard method used in the literature (Kappen & Rodríguez 1998, Aurell & Ekeberg 2012).
+        **Implementation**: This uses the "practical TAP" approach for inverse problems
+        where couplings are obtained from the inverse covariance matrix (as in Mean Field)
+        and fields are iteratively refined with the Onsager reaction term. This is the
+        standard method used in the literature (Kappen & Rodríguez 1998, Aurell & Ekeberg 2012).
 
-    **Advantages over MF:**
-    - More accurate for moderate correlations
-    - Better estimates of coupling strengths
-    - Accounts for local field corrections
+        **Advantages over MF:**
+        - More accurate for moderate correlations
+        - Better estimates of coupling strengths
+        - Accounts for local field corrections
 
-    **Limitations:**
-    - Still assumes tree-like correlations
-    - May not converge for strongly frustrated systems
-    - More expensive than MF (iterative)
+        **Limitations:**
+        - Still assumes tree-like correlations
+        - May not converge for strongly frustrated systems
+        - More expensive than MF (iterative)
 
-    Examples
-    --------
-    >>> from jax_spin.inference.analytic import fit_tap
-    >>>
-    >>> # Infer with TAP
-    >>> model = fit_tap(X, n_iter=50, damping=0.2)
-    >>>
-    >>> # Check convergence (returns metadata in future)
-    >>> # Currently just returns model
+    Examples:
+        >>> from jax_spin.inference.analytic import fit_tap
+        >>>
+        >>> # Infer with TAP
+        >>> model = fit_tap(X, n_iter=50, damping=0.2)
+        >>>
+        >>> # Check convergence (returns metadata in future)
+        >>> # Currently just returns model
 
-    See Also
-    --------
-    fit_mean_field : Simpler but less accurate
-    fit_independent_pair : Alternative approach
+    See Also:
+        fit_mean_field: Simpler but less accurate
+        fit_independent_pair: Alternative approach
 
-    References
-    ----------
-    .. [1] Thouless, Anderson, Palmer (1977). Solution of 'solvable model of a spin glass'.
-           Philosophical Magazine, 35(3), 593-601.
-    .. [2] Kappen & Rodríguez (1998). Efficient learning in Boltzmann machines using
-           linear response theory. Neural Computation, 10(5), 1137-1156.
-    .. [3] Tanaka (1998). Mean-field theory of Boltzmann machine learning.
-           Physical Review E, 58(2), 2302.
-    .. [4] Aurell & Ekeberg (2012). Inverse Ising inference using all the data.
-           Physical Review Letters, 108(9), 090201.
+    References:
+        .. [1] Thouless, Anderson, Palmer (1977). Solution of 'solvable model of a spin glass'.
+               Philosophical Magazine, 35(3), 593-601.
+        .. [2] Kappen & Rodríguez (1998). Efficient learning in Boltzmann machines using
+               linear response theory. Neural Computation, 10(5), 1137-1156.
+        .. [3] Tanaka (1998). Mean-field theory of Boltzmann machine learning.
+               Physical Review E, 58(2), 2302.
+        .. [4] Aurell & Ekeberg (2012). Inverse Ising inference using all the data.
+               Physical Review Letters, 108(9), 090201.
     """
     if validate:
         validate_spin_data(X)
@@ -285,82 +265,73 @@ def fit_independent_pair(
     isolated from all other spins, using only the pairwise statistics to
     infer J_ij. This is exact for disconnected pairs but approximate otherwise.
 
-    Parameters
-    ----------
-    X : jnp.ndarray
-        Observed spin configurations of shape (n_samples, n_spins).
-    validate : bool, optional
-        If True, validate input data. Default is True.
+    Args:
+        X (jnp.ndarray): Observed spin configurations of shape (n_samples, n_spins).
+        validate (bool, optional): If True, validate input data. Default is True.
 
-    Returns
-    -------
-    IsingModel
-        Inferred Ising model.
+    Returns:
+        IsingModel: Inferred Ising model.
 
-    Notes
-    -----
-    For each pair (i, j), we model:
+    Notes:
+        For each pair (i, j), we model:
 
-    .. math::
-        P(s_i, s_j) \\propto \\exp(J_{ij} s_i s_j + h_i s_i + h_j s_j)
+        .. math::
+            P(s_i, s_j) \\propto \\exp(J_{ij} s_i s_j + h_i s_i + h_j s_j)
 
-    Given observed magnetizations :math:`m_i, m_j` and correlation
-    :math:`C_{ij} = \\langle s_i s_j \\rangle`, we can compute the joint
-    probabilities:
+        Given observed magnetizations :math:`m_i, m_j` and correlation
+        :math:`C_{ij} = \\langle s_i s_j \\rangle`, we can compute the joint
+        probabilities:
 
-    .. math::
-        p(s_i, s_j) = \\frac{1 \\pm m_i \\pm m_j \\pm C_{ij}}{4}
+        .. math::
+            p(s_i, s_j) = \\frac{1 \\pm m_i \\pm m_j \\pm C_{ij}}{4}
 
-    for the four configurations (±1, ±1).
+        for the four configurations (±1, ±1).
 
-    The coupling is then:
+        The coupling is then:
 
-    .. math::
-        J_{ij} = \\frac{1}{4} \\log\\left(\\frac{p_{++} p_{--}}{p_{+-} p_{-+}}\\right)
+        .. math::
+            J_{ij} = \\frac{1}{4} \\log\\left(\\frac{p_{++} p_{--}}{p_{+-} p_{-+}}\\right)
 
-    **Advantages:**
-    - Simple and fast
-    - No matrix inversion required
-    - Works well for sparse interactions
+        **Advantages:**
+        - Simple and fast
+        - No matrix inversion required
+        - Works well for sparse interactions
 
-    **Limitations:**
-    - Ignores higher-order correlations
-    - Fields use MF approximation (not IP-consistent)
-    - Less accurate for dense coupling
+        **Limitations:**
+        - Ignores higher-order correlations
+        - Fields use MF approximation (not IP-consistent)
+        - Less accurate for dense coupling
 
-    **Best for:**
-    - Sparse networks
-    - Quick pairwise coupling estimates
-    - When correlations are primarily pairwise
+        **Best for:**
+        - Sparse networks
+        - Quick pairwise coupling estimates
+        - When correlations are primarily pairwise
 
-    Examples
-    --------
-    >>> from jax_spin.inference.analytic import fit_independent_pair
-    >>>
-    >>> model = fit_independent_pair(X)
-    >>> # J[i,j] estimated from (i,j) pair statistics only
+    Examples:
+        >>> from jax_spin.inference.analytic import fit_independent_pair
+        >>>
+        >>> model = fit_independent_pair(X)
+        >>> # J[i,j] estimated from (i,j) pair statistics only
 
-    Notes on Fields
-    ---------------
-    This implementation uses Mean Field consistency for computing external fields h,
-    which is the standard practice in the literature (Cocco & Monasson 2012, Morcos et al. 2011).
-    The Independent Pair approximation primarily focuses on inferring couplings from pairwise
-    statistics; fields are treated as nuisance parameters and are typically obtained via
-    mean-field consistency: :math:`h_i = \\text{arctanh}(m_i) - \\sum_j J_{ij} m_j`.
+        Notes on Fields
+        ---------------
+        This implementation uses Mean Field consistency for computing external fields h,
+        which is the standard practice in the literature (Cocco & Monasson 2012, Morcos et al. 2011).
+        The Independent Pair approximation primarily focuses on inferring couplings from pairwise
+        statistics; fields are treated as nuisance parameters and are typically obtained via
+        mean-field consistency: :math:`h_i = \\text{arctanh}(m_i) - \\sum_j J_{ij} m_j`.
 
-    See Also
-    --------
-    fit_mean_field : Alternative method
-    fit_tap : More sophisticated approximation
+    See Also:
+        fit_mean_field: Alternative method
+        fit_tap: More sophisticated approximation
 
-    References
-    ----------
-    .. [1] Cocco & Monasson (2012). Adaptive cluster expansion for inferring
-           Boltzmann machines with noisy data. Physical Review Letters, 106(9), 090601.
-    .. [2] Morcos et al. (2011). Direct-coupling analysis of residue coevolution
-           captures native contacts across many protein families. PNAS, 108(49), E1293-E1301.
-    .. [3] Nguyen, Zecchina, Berg (2017). Inverse statistical problems: from the inverse
-           Ising problem to data science. Advances in Physics, 66(3), 197-261.
+    References:
+        .. [1] Cocco & Monasson (2012). Adaptive cluster expansion for inferring
+               Boltzmann machines with noisy data. Physical Review Letters, 106(9), 090601.
+        .. [2] Morcos et al. (2011). Direct-coupling analysis of residue coevolution
+               captures native contacts across many protein families. PNAS, 108(49), E1293-E1301.
+        .. [3] Nguyen, Zecchina, Berg (2017). Inverse statistical problems: from the inverse
+               Ising problem to data science. Advances in Physics, 66(3), 197-261.
     """
     if validate:
         validate_spin_data(X)

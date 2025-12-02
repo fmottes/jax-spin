@@ -26,66 +26,53 @@ def gibbs_chain(
     Performs sequential single-spin flip updates according to the
     conditional probability P(s_i | s_{-i}).
 
-    Parameters
-    ----------
-    model : IsingModel
-        The Ising model to sample from.
-    n_steps : int, optional
-        Number of Gibbs update steps. Default is 1000.
-    initial_state : jnp.ndarray, optional
-        Initial spin configuration of shape (n_spins,) with values in {-1, +1}.
-        If None, random initialization is used.
-    key : jnp.ndarray
-        JAX random key (required, keyword-only argument).
-    clamp_spins : Dict[int, int], optional
-        Dictionary mapping spin indices to their clamped values.
-        Clamped spins are held fixed and not updated.
-        Example: {0: 1, 3: -1} clamps spin 0 to +1 and spin 3 to -1.
-    return_trajectory : bool, optional
-        If True, return full trajectory of states after each update.
-        If False, return only the final state. Default is False.
+    Args:
+        model (IsingModel): The Ising model to sample from.
+        n_steps (int, optional): Number of Gibbs update steps. Default is 1000.
+        initial_state (jnp.ndarray, optional): Initial spin configuration of shape (n_spins,)
+            with values in {-1, +1}. If None, random initialization is used.
+        key (jnp.ndarray): JAX random key (required, keyword-only argument).
+        clamp_spins (Dict[int, int], optional): Dictionary mapping spin indices to their
+            clamped values. Clamped spins are held fixed and not updated.
+            Example: {0: 1, 3: -1} clamps spin 0 to +1 and spin 3 to -1.
+        return_trajectory (bool, optional): If True, return full trajectory of states
+            after each update. If False, return only the final state. Default is False.
 
-    Returns
-    -------
-    final_state : jnp.ndarray
-        Final state after n_steps updates, shape (n_spins,).
-        Returned when return_trajectory=False.
-    (final_state, trajectory) : tuple
-        If return_trajectory=True, returns tuple of:
-        - final_state: Final state (n_spins,)
-        - trajectory: Full trajectory (n_steps, n_spins)
+    Returns:
+        jnp.ndarray | tuple[jnp.ndarray, jnp.ndarray]: When return_trajectory=False,
+            returns final state after n_steps updates, shape (n_spins,).
+            When return_trajectory=True, returns tuple of (final_state, trajectory) where
+            final_state has shape (n_spins,) and trajectory has shape (n_steps, n_spins).
 
-    Examples
-    --------
-    >>> import jax
-    >>> import jax.numpy as jnp
-    >>> from jax_spin.models import IsingModel
-    >>> from jax_spin.sampling.gibbs import gibbs_chain
-    >>>
-    >>> # Create a simple model
-    >>> J = jnp.array([[0.0, -1.0], [-1.0, 0.0]])
-    >>> h = jnp.zeros(2)
-    >>> model = IsingModel(J=J, h=h)
-    >>>
-    >>> # Sample
-    >>> key = jax.random.PRNGKey(42)
-    >>> final_state = gibbs_chain(model, n_steps=1000, key=key)
-    >>>
-    >>> # With clamped spins
-    >>> final_state = gibbs_chain(
-    ...     model, n_steps=1000, key=key, clamp_spins={0: 1}
-    ... )
-    >>>
-    >>> # Return full trajectory
-    >>> final_state, trajectory = gibbs_chain(
-    ...     model, n_steps=1000, key=key, return_trajectory=True
-    ... )
+    Examples:
+        >>> import jax
+        >>> import jax.numpy as jnp
+        >>> from jax_spin.models import IsingModel
+        >>> from jax_spin.sampling.gibbs import gibbs_chain
+        >>>
+        >>> # Create a simple model
+        >>> J = jnp.array([[0.0, -1.0], [-1.0, 0.0]])
+        >>> h = jnp.zeros(2)
+        >>> model = IsingModel(J=J, h=h)
+        >>>
+        >>> # Sample
+        >>> key = jax.random.PRNGKey(42)
+        >>> final_state = gibbs_chain(model, n_steps=1000, key=key)
+        >>>
+        >>> # With clamped spins
+        >>> final_state = gibbs_chain(
+        ...     model, n_steps=1000, key=key, clamp_spins={0: 1}
+        ... )
+        >>>
+        >>> # Return full trajectory
+        >>> final_state, trajectory = gibbs_chain(
+        ...     model, n_steps=1000, key=key, return_trajectory=True
+        ... )
 
-    Notes
-    -----
-    The conditional probability for a spin flip is:
-    P(s_i = +1 | s_{-i}) = sigmoid(2 * h_loc(i))
-    where h_loc(i) = h_i + sum_j J_ij * s_j
+    Notes:
+        The conditional probability for a spin flip is:
+        P(s_i = +1 | s_{-i}) = sigmoid(2 * h_loc(i))
+        where h_loc(i) = h_i + sum_j J_ij * s_j
     """
     if initial_state is None:
         key, subkey = jax.random.split(key)
@@ -159,55 +146,44 @@ def sample_ensemble(
     Generates multiple independent samples by running separate Markov chains
     with burn-in and thinning to reduce autocorrelation.
 
-    Parameters
-    ----------
-    model : IsingModel
-        The Ising model to sample from.
-    n_samples : int
-        Number of independent samples to generate.
-    burn_in : int, optional
-        Number of burn-in steps to reach equilibrium before sampling.
-        Default is 1000.
-    thinning : int, optional
-        Number of steps between consecutive samples to reduce autocorrelation.
-        Default is 10.
-    initial_state : jnp.ndarray, optional
-        Initial spin configuration. If None, random initialization.
-    key : jnp.ndarray
-        JAX random key (required, keyword-only argument).
-    clamp_spins : Dict[int, int], optional
-        Dictionary of clamped spins {index: value}.
+    Args:
+        model (IsingModel): The Ising model to sample from.
+        n_samples (int): Number of independent samples to generate.
+        burn_in (int, optional): Number of burn-in steps to reach equilibrium
+            before sampling. Default is 1000.
+        thinning (int, optional): Number of steps between consecutive samples
+            to reduce autocorrelation. Default is 10.
+        initial_state (jnp.ndarray, optional): Initial spin configuration. If None,
+            random initialization.
+        key (jnp.ndarray): JAX random key (required, keyword-only argument).
+        clamp_spins (Dict[int, int], optional): Dictionary of clamped spins {index: value}.
 
-    Returns
-    -------
-    samples : jnp.ndarray
-        Array of samples with shape (n_samples, n_spins).
+    Returns:
+        jnp.ndarray: Array of samples with shape (n_samples, n_spins).
 
-    Examples
-    --------
-    >>> import jax
-    >>> import jax.numpy as jnp
-    >>> from jax_spin.models import IsingModel
-    >>> from jax_spin.sampling.gibbs import sample_ensemble
-    >>>
-    >>> # Create model
-    >>> J = jnp.array([[0.0, -1.0], [-1.0, 0.0]])
-    >>> h = jnp.zeros(2)
-    >>> model = IsingModel(J=J, h=h)
-    >>>
-    >>> # Generate samples
-    >>> key = jax.random.PRNGKey(42)
-    >>> samples = sample_ensemble(
-    ...     model, n_samples=100, burn_in=1000, thinning=10, key=key
-    ... )
-    >>> print(samples.shape)  # (100, 2)
+    Examples:
+        >>> import jax
+        >>> import jax.numpy as jnp
+        >>> from jax_spin.models import IsingModel
+        >>> from jax_spin.sampling.gibbs import sample_ensemble
+        >>>
+        >>> # Create model
+        >>> J = jnp.array([[0.0, -1.0], [-1.0, 0.0]])
+        >>> h = jnp.zeros(2)
+        >>> model = IsingModel(J=J, h=h)
+        >>>
+        >>> # Generate samples
+        >>> key = jax.random.PRNGKey(42)
+        >>> samples = sample_ensemble(
+        ...     model, n_samples=100, burn_in=1000, thinning=10, key=key
+        ... )
+        >>> print(samples.shape)  # (100, 2)
 
-    Notes
-    -----
-    Total number of Gibbs steps = burn_in + n_samples * thinning
+    Notes:
+        Total number of Gibbs steps = burn_in + n_samples * thinning
 
-    The samples are (approximately) independent draws from the Boltzmann
-    distribution P(s) ∝ exp(-H(s)), assuming sufficient burn-in and thinning.
+        The samples are (approximately) independent draws from the Boltzmann
+        distribution P(s) ∝ exp(-H(s)), assuming sufficient burn-in and thinning.
     """
     if initial_state is None:
         key, subkey = jax.random.split(key)
