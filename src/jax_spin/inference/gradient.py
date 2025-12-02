@@ -25,8 +25,8 @@ References
        inverse Ising problem to data science." Advances in Physics, 66(3), 197-261.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
 
 import equinox as eqx
 import jax
@@ -644,6 +644,7 @@ def fit_snis_mle(
 
     # Initialize - samples will be generated on first iteration
     samples = None
+    weights = None
     E_ref = None
     n_resample_triggered = 0
 
@@ -653,7 +654,7 @@ def fit_snis_mle(
     for epoch in pbar:
         try:
             # Check if we need to resample (or if this is first iteration)
-            if samples is None:
+            if samples is None or weights is None:
                 need_resample = True
                 ess = 0.0
             else:
@@ -665,9 +666,7 @@ def fit_snis_mle(
                 if samples is None:
                     # First iteration: initialize chain
                     key, subkey = jax.random.split(key)
-                    initial_state = (
-                        2 * jax.random.bernoulli(subkey, p=0.5, shape=(n_spins,)) - 1
-                    )
+                    initial_state = 2 * jax.random.bernoulli(subkey, p=0.5, shape=(n_spins,)) - 1
                 else:
                     # Use last sample as initial state
                     initial_state = samples[-1]
@@ -734,9 +733,7 @@ def fit_snis_mle(
 
     if verbose and n_resample_triggered > 0:
         resample_rate = n_resample_triggered / len(losses) * 100
-        print(
-            f"Resampled {n_resample_triggered} times ({resample_rate:.1f}% of epochs)"
-        )
+        print(f"Resampled {n_resample_triggered} times ({resample_rate:.1f}% of epochs)")
 
     return InferenceResult(
         model=model,
