@@ -1,0 +1,110 @@
+site_name: jax-spin Documentation
+site_description: JAX-accelerated inference for Ising spin models
+site_url: https://jax-spin.readthedocs.io
+site_author: Federico Mottes
+
+repo_url: https://github.com/fmottes/jax-spin
+repo_name: fmottes/jax-spin
+
+theme:
+  name: material
+  palette:
+    # Light mode
+    - scheme: default
+      primary: indigo
+      accent: blue
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    # Dark mode
+    - scheme: slate
+      primary: indigo
+      accent: blue
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.tracking
+    - toc.integrate
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.code.annotate
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          options:
+            show_source: true
+            docstring_style: numpy
+            show_root_heading: true
+            show_signature_annotations: true
+            separate_signature: true
+            merge_init_into_class: true
+  - mkdocs-jupyter:
+      include_source: true
+      execute: false
+
+markdown_extensions:
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
+  - pymdownx.superfences
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.arithmatex:
+      generic: true
+  - pymdownx.details
+  - pymdownx.tabbed:
+      alternate_style: true
+  - admonition
+  - toc:
+      permalink: true
+  - tables
+  - footnotes
+  - attr_list
+  - md_in_html
+
+nav:
+  - Home: index.md
+  - Getting Started:
+      - Installation: installation.md
+      - Quick Start: quickstart.md
+  - API Reference:
+      - Models: api/models.md
+      - Inference:
+          - Analytic Methods: api/inference_analytic.md
+          - Gradient-Based Methods: api/inference_gradient.md
+          - Pseudolikelihood: api/inference_pseudolikelihood.md
+      - Sampling:
+          - Gibbs Sampling: api/sampling_gibbs.md
+          - Metropolis-Hastings: api/sampling_metropolis.md
+      - Statistics: api/stats.md
+  - Tutorials:
+      - Analytic Inference: tutorials/analytic_inference.ipynb
+      - MCMC Inference: tutorials/mcmc_inference.ipynb
+      - Method Comparison: tutorials/method_comparison.ipynb
+  - Theory:
+      - Ising Models: theory/ising_models.md
+      - Inference Methods: theory/inference_methods.md
+      - Sampling Algorithms: theory/sampling.md
+  - Contributing: contributing.md
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/fmottes/jax-spin
+  version:
+    provider: mike
+
+extra_javascript:
+  - https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js
+
+extra_css:
+  - stylesheets/extra.css
