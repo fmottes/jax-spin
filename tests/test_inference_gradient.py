@@ -37,13 +37,15 @@ class TestPseudolikelihood:
         key = jax.random.PRNGKey(42)
 
         # Simple synthetic data
-        X = jnp.array([
-            [1, 1, 1],
-            [1, 1, -1],
-            [1, -1, 1],
-            [-1, 1, 1],
-            [-1, -1, -1],
-        ])
+        X = jnp.array(
+            [
+                [1, 1, 1],
+                [1, 1, -1],
+                [1, -1, 1],
+                [-1, 1, 1],
+                [-1, -1, -1],
+            ]
+        )
 
         result = fit_pseudolikelihood(
             X,
@@ -129,12 +131,14 @@ class TestPseudolikelihood:
         """Test that L1/L2 regularization affects parameters."""
         key = jax.random.PRNGKey(101)
 
-        X = jnp.array([
-            [1, 1, 1],
-            [1, 1, -1],
-            [1, -1, 1],
-            [-1, 1, 1],
-        ])
+        X = jnp.array(
+            [
+                [1, 1, 1],
+                [1, 1, -1],
+                [1, -1, 1],
+                [-1, 1, 1],
+            ]
+        )
 
         # Without regularization
         result_noreg = fit_pseudolikelihood(
@@ -158,9 +162,7 @@ class TestPseudolikelihood:
         )
 
         # L2 regularization should shrink parameters
-        norm_noreg = jnp.linalg.norm(result_noreg.model.J) + jnp.linalg.norm(
-            result_noreg.model.h
-        )
+        norm_noreg = jnp.linalg.norm(result_noreg.model.J) + jnp.linalg.norm(result_noreg.model.h)
         norm_l2 = jnp.linalg.norm(result_l2.model.J) + jnp.linalg.norm(result_l2.model.h)
 
         assert norm_l2 < norm_noreg
@@ -212,19 +214,21 @@ class TestPseudolikelihood:
         assert result2.n_epochs_completed == 5
 
 
-class TestMCMC_MLE:
+class TestMCMCMLE:
     """Tests for MCMC-MLE inference."""
 
     def test_basic_inference(self):
         """Test that MCMC-MLE runs and produces a model."""
         key = jax.random.PRNGKey(42)
 
-        X = jnp.array([
-            [1, 1, 1],
-            [1, 1, -1],
-            [1, -1, 1],
-            [-1, 1, 1],
-        ])
+        X = jnp.array(
+            [
+                [1, 1, 1],
+                [1, 1, -1],
+                [1, -1, 1],
+                [-1, 1, 1],
+            ]
+        )
 
         result = fit_mcmc_mle(
             X,
@@ -308,19 +312,21 @@ class TestMCMC_MLE:
             fit_mcmc_mle(X_invalid, n_epochs=5, key=key)
 
 
-class TestSNIS_MLE:
+class TestSNISMLE:
     """Tests for SNIS-MLE inference."""
 
     def test_basic_inference(self):
         """Test that SNIS-MLE runs."""
         key = jax.random.PRNGKey(42)
 
-        X = jnp.array([
-            [1, 1, 1],
-            [1, 1, -1],
-            [1, -1, 1],
-            [-1, 1, 1],
-        ])
+        X = jnp.array(
+            [
+                [1, 1, 1],
+                [1, 1, -1],
+                [1, -1, 1],
+                [-1, 1, 1],
+            ]
+        )
 
         result = fit_snis_mle(
             X,

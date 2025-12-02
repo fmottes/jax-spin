@@ -4,8 +4,6 @@ This module implements Gibbs sampling, also known as Glauber dynamics,
 for sampling from Ising model distributions.
 """
 
-from typing import Dict
-
 import equinox as eqx
 import jax
 import jax.numpy as jnp
@@ -20,7 +18,7 @@ def gibbs_chain(
     initial_state: jnp.ndarray | None = None,
     *,
     key: jnp.ndarray,
-    clamp_spins: Dict[int, int] | None = None,
+    clamp_spins: dict[int, int] | None = None,
     return_trajectory: bool = False,
 ) -> jnp.ndarray | tuple[jnp.ndarray, jnp.ndarray]:
     """Run a Gibbs sampling chain using Glauber dynamics.
@@ -106,7 +104,7 @@ def gibbs_chain(
     # Create boolean mask for clamped spins
     if clamp_spins is not None:
         is_clamped = jnp.zeros(model.n_spins, dtype=bool)
-        for idx in clamp_spins.keys():
+        for idx in clamp_spins:
             is_clamped = is_clamped.at[idx].set(True)
     else:
         is_clamped = jnp.zeros(model.n_spins, dtype=bool)
@@ -154,7 +152,7 @@ def sample_ensemble(
     initial_state: jnp.ndarray | None = None,
     *,
     key: jnp.ndarray,
-    clamp_spins: Dict[int, int] | None = None,
+    clamp_spins: dict[int, int] | None = None,
 ) -> jnp.ndarray:
     """Sample an ensemble of independent states using Gibbs sampling.
 

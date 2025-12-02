@@ -2,8 +2,8 @@ import jax
 import jax.numpy as jnp
 import pytest
 
-from ising_lib.models.ising import IsingModel
-from ising_lib.samplers.gibbs import gibbs_chain
+from jax_spin.models import IsingModel
+from jax_spin.sampling.gibbs import gibbs_chain
 
 
 @pytest.fixture
@@ -16,5 +16,8 @@ def ising_model():
 def test_gibbs_chain_trajectory_shape(ising_model):
     n_steps = 100
     key = jax.random.PRNGKey(0)
-    trajectory = gibbs_chain(ising_model, n_steps=n_steps, key=key)
+    final_state, trajectory = gibbs_chain(
+        ising_model, n_steps=n_steps, key=key, return_trajectory=True
+    )
     assert trajectory.shape == (n_steps, ising_model.n_spins)
+    assert final_state.shape == (ising_model.n_spins,)

@@ -8,8 +8,7 @@ from Ising models:
 
 from jax_spin.sampling.gibbs import gibbs_chain as gibbs_chain
 from jax_spin.sampling.gibbs import sample_ensemble as gibbs_ensemble
-from jax_spin.sampling.metropolis import compute_acceptance_rate
-from jax_spin.sampling.metropolis import metropolis_chain
+from jax_spin.sampling.metropolis import compute_acceptance_rate, metropolis_chain
 from jax_spin.sampling.metropolis import sample_ensemble as metropolis_ensemble
 
 __all__ = [

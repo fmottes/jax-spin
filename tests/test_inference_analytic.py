@@ -22,9 +22,7 @@ class TestMeanField:
 
         # Generate samples
         key = jax.random.PRNGKey(42)
-        X = sample_ensemble(
-            model_true, n_samples=1000, burn_in=1000, thinning=10, key=key
-        )
+        X = sample_ensemble(model_true, n_samples=1000, burn_in=1000, thinning=10, key=key)
         return X, model_true
 
     def test_basic_functionality(self, simple_data):
@@ -121,9 +119,7 @@ class TestTAP:
         model_true = IsingModel(J=J_true, h=h_true)
 
         key = jax.random.PRNGKey(42)
-        X = sample_ensemble(
-            model_true, n_samples=1000, burn_in=1000, thinning=10, key=key
-        )
+        X = sample_ensemble(model_true, n_samples=1000, burn_in=1000, thinning=10, key=key)
         return X, model_true
 
     def test_basic_functionality(self, simple_data):
@@ -157,9 +153,9 @@ class TestTAP:
         assert jnp.allclose(model_mf.J, model_tap.J, atol=1e-6)
 
         # h should differ due to TAP correction
-        h_diff = jnp.linalg.norm(model_mf.h - model_tap.h)
         # For weakly coupled systems, difference might be small but non-zero
         # This is expected - TAP adds a correction term
+        _ = jnp.linalg.norm(model_mf.h - model_tap.h)
 
     def test_damping_effect(self, simple_data):
         """Test that damping parameter affects convergence."""
@@ -215,9 +211,7 @@ class TestIndependentPair:
         model_true = IsingModel(J=J_true, h=h_true)
 
         key = jax.random.PRNGKey(42)
-        X = sample_ensemble(
-            model_true, n_samples=1000, burn_in=1000, thinning=10, key=key
-        )
+        X = sample_ensemble(model_true, n_samples=1000, burn_in=1000, thinning=10, key=key)
         return X, model_true
 
     def test_basic_functionality(self, simple_data):
@@ -349,9 +343,7 @@ class TestMethodComparison:
 
         # Generate data
         key, subkey = jax.random.split(key)
-        X = sample_ensemble(
-            model_true, n_samples=2000, burn_in=1000, thinning=20, key=subkey
-        )
+        X = sample_ensemble(model_true, n_samples=2000, burn_in=1000, thinning=20, key=subkey)
 
         return X, model_true
 

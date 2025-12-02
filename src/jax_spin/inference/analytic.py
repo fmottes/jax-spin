@@ -22,8 +22,8 @@ import jax.numpy as jnp
 from jax_spin.models import IsingModel
 from jax_spin.stats import (
     clip_magnetizations,
-    compute_covariances,
     compute_correlations,
+    compute_covariances,
     compute_magnetizations,
     symmetrize_matrix,
     validate_spin_data,

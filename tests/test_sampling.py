@@ -304,7 +304,6 @@ class TestMetropolisSampling:
         energy = model.energy(final_state)
 
         # Aligned states have lower energy than anti-aligned
-        aligned_energy = model.energy(jnp.array([1, 1]))
         anti_energy = model.energy(jnp.array([1, -1]))
 
         # Final state energy should be close to the lower energy
@@ -327,9 +326,7 @@ class TestSamplerComparison:
         gibbs_samples = gibbs_ensemble(model, n_samples=50, key=key1)
 
         # Sample with Metropolis
-        metro_samples = metropolis_ensemble(
-            model, n_samples=50, temperature=1.0, key=key2
-        )
+        metro_samples = metropolis_ensemble(model, n_samples=50, temperature=1.0, key=key2)
 
         # Both should produce binary spins
         assert jnp.all(jnp.abs(gibbs_samples) == 1)
@@ -350,9 +347,7 @@ class TestSamplerComparison:
         key1, key2 = jax.random.split(key)
 
         # Sample with both methods
-        gibbs_samples = gibbs_ensemble(
-            model, n_samples=100, burn_in=500, key=key1
-        )
+        gibbs_samples = gibbs_ensemble(model, n_samples=100, burn_in=500, key=key1)
         metro_samples = metropolis_ensemble(
             model, n_samples=100, burn_in=500, temperature=1.0, key=key2
         )
@@ -412,9 +407,7 @@ class TestEdgeCases:
         initial = jnp.array([1, -1])
 
         # With zero steps, should return initial state
-        gibbs_state = gibbs_chain(
-            model, n_steps=0, initial_state=initial, key=key
-        )
+        gibbs_state = gibbs_chain(model, n_steps=0, initial_state=initial, key=key)
         # Note: With 0 steps, scan returns empty trajectory, but state is unchanged
         # The implementation might need adjustment for this edge case
         # For now, we just check it doesn't crash
