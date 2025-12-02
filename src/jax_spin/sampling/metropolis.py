@@ -26,64 +26,51 @@ def metropolis_chain(
     Performs sequential single-spin flip proposals with Metropolis acceptance
     criterion based on energy differences.
 
-    Parameters
-    ----------
-    model : IsingModel
-        The Ising model to sample from.
-    n_steps : int, optional
-        Number of Metropolis-Hastings steps. Default is 1000.
-    initial_state : jnp.ndarray, optional
-        Initial spin configuration of shape (n_spins,) with values in {-1, +1}.
-        If None, random initialization is used.
-    temperature : float, optional
-        Temperature T for the Boltzmann distribution.
-        The acceptance probability uses β = 1/T. Default is 1.0.
-    key : jnp.ndarray
-        JAX random key (required, keyword-only argument).
-    return_trajectory : bool, optional
-        If True, return full trajectory of states.
-        If False, return only final state. Default is False.
+    Args:
+        model (IsingModel): The Ising model to sample from.
+        n_steps (int, optional): Number of Metropolis-Hastings steps. Default is 1000.
+        initial_state (jnp.ndarray, optional): Initial spin configuration of shape (n_spins,)
+            with values in {-1, +1}. If None, random initialization is used.
+        temperature (float, optional): Temperature T for the Boltzmann distribution.
+            The acceptance probability uses β = 1/T. Default is 1.0.
+        key (jnp.ndarray): JAX random key (required, keyword-only argument).
+        return_trajectory (bool, optional): If True, return full trajectory of states.
+            If False, return only final state. Default is False.
 
-    Returns
-    -------
-    final_state : jnp.ndarray
-        Final state after n_steps updates, shape (n_spins,).
-        Returned when return_trajectory=False.
-    (final_state, trajectory) : tuple
-        If return_trajectory=True, returns tuple of:
-        - final_state: Final state (n_spins,)
-        - trajectory: Full trajectory (n_steps, n_spins)
+    Returns:
+        jnp.ndarray | tuple[jnp.ndarray, jnp.ndarray]: When return_trajectory=False,
+            returns final state after n_steps updates, shape (n_spins,).
+            When return_trajectory=True, returns tuple of (final_state, trajectory) where
+            final_state has shape (n_spins,) and trajectory has shape (n_steps, n_spins).
 
-    Examples
-    --------
-    >>> import jax
-    >>> import jax.numpy as jnp
-    >>> from jax_spin.models import IsingModel
-    >>> from jax_spin.sampling.metropolis import metropolis_chain
-    >>>
-    >>> # Create a model
-    >>> J = jnp.array([[0.0, -1.0], [-1.0, 0.0]])
-    >>> h = jnp.zeros(2)
-    >>> model = IsingModel(J=J, h=h)
-    >>>
-    >>> # Sample at different temperatures
-    >>> key = jax.random.PRNGKey(42)
-    >>>
-    >>> # Low temperature (β = 10): samples concentrate at low energy
-    >>> state_cold = metropolis_chain(model, n_steps=1000, temperature=0.1, key=key)
-    >>>
-    >>> # High temperature (β = 0.1): more exploration
-    >>> state_hot = metropolis_chain(model, n_steps=1000, temperature=10.0, key=key)
+    Examples:
+        >>> import jax
+        >>> import jax.numpy as jnp
+        >>> from jax_spin.models import IsingModel
+        >>> from jax_spin.sampling.metropolis import metropolis_chain
+        >>>
+        >>> # Create a model
+        >>> J = jnp.array([[0.0, -1.0], [-1.0, 0.0]])
+        >>> h = jnp.zeros(2)
+        >>> model = IsingModel(J=J, h=h)
+        >>>
+        >>> # Sample at different temperatures
+        >>> key = jax.random.PRNGKey(42)
+        >>>
+        >>> # Low temperature (β = 10): samples concentrate at low energy
+        >>> state_cold = metropolis_chain(model, n_steps=1000, temperature=0.1, key=key)
+        >>>
+        >>> # High temperature (β = 0.1): more exploration
+        >>> state_hot = metropolis_chain(model, n_steps=1000, temperature=10.0, key=key)
 
-    Notes
-    -----
-    The Metropolis-Hastings algorithm:
-    1. Propose flip of random spin: s_i -> -s_i
-    2. Compute energy change: ΔE = E_new - E_old
-    3. Accept with probability: min(1, exp(-β * ΔE))
+    Notes:
+        The Metropolis-Hastings algorithm:
+        1. Propose flip of random spin: s_i -> -s_i
+        2. Compute energy change: ΔE = E_new - E_old
+        3. Accept with probability: min(1, exp(-β * ΔE))
 
-    At temperature T -> 0, the algorithm samples from the ground state.
-    At temperature T -> ∞, the algorithm performs a random walk.
+        At temperature T -> 0, the algorithm samples from the ground state.
+        At temperature T -> ∞, the algorithm performs a random walk.
     """
     if initial_state is None:
         key, subkey = jax.random.split(key)
@@ -143,49 +130,38 @@ def sample_ensemble(
 
     Generates multiple independent samples with burn-in and thinning.
 
-    Parameters
-    ----------
-    model : IsingModel
-        The Ising model to sample from.
-    n_samples : int
-        Number of independent samples to generate.
-    burn_in : int, optional
-        Number of burn-in steps. Default is 1000.
-    thinning : int, optional
-        Number of steps between samples. Default is 10.
-    initial_state : jnp.ndarray, optional
-        Initial spin configuration. If None, random initialization.
-    temperature : float, optional
-        Sampling temperature. Default is 1.0.
-    key : jnp.ndarray
-        JAX random key (required, keyword-only argument).
+    Args:
+        model (IsingModel): The Ising model to sample from.
+        n_samples (int): Number of independent samples to generate.
+        burn_in (int, optional): Number of burn-in steps. Default is 1000.
+        thinning (int, optional): Number of steps between samples. Default is 10.
+        initial_state (jnp.ndarray, optional): Initial spin configuration. If None,
+            random initialization.
+        temperature (float, optional): Sampling temperature. Default is 1.0.
+        key (jnp.ndarray): JAX random key (required, keyword-only argument).
 
-    Returns
-    -------
-    samples : jnp.ndarray
-        Array of samples with shape (n_samples, n_spins).
+    Returns:
+        jnp.ndarray: Array of samples with shape (n_samples, n_spins).
 
-    Examples
-    --------
-    >>> import jax
-    >>> import jax.numpy as jnp
-    >>> from jax_spin.models import IsingModel
-    >>> from jax_spin.sampling.metropolis import sample_ensemble
-    >>>
-    >>> # Create model
-    >>> J = jnp.array([[0.0, -1.0], [-1.0, 0.0]])
-    >>> h = jnp.zeros(2)
-    >>> model = IsingModel(J=J, h=h)
-    >>>
-    >>> # Generate samples at low temperature
-    >>> key = jax.random.PRNGKey(42)
-    >>> samples = sample_ensemble(
-    ...     model, n_samples=100, temperature=0.5, key=key
-    ... )
+    Examples:
+        >>> import jax
+        >>> import jax.numpy as jnp
+        >>> from jax_spin.models import IsingModel
+        >>> from jax_spin.sampling.metropolis import sample_ensemble
+        >>>
+        >>> # Create model
+        >>> J = jnp.array([[0.0, -1.0], [-1.0, 0.0]])
+        >>> h = jnp.zeros(2)
+        >>> model = IsingModel(J=J, h=h)
+        >>>
+        >>> # Generate samples at low temperature
+        >>> key = jax.random.PRNGKey(42)
+        >>> samples = sample_ensemble(
+        ...     model, n_samples=100, temperature=0.5, key=key
+        ... )
 
-    Notes
-    -----
-    Total number of MH steps = burn_in + n_samples * thinning
+    Notes:
+        Total number of MH steps = burn_in + n_samples * thinning
     """
     if initial_state is None:
         key, subkey = jax.random.split(key)
@@ -232,34 +208,25 @@ def compute_acceptance_rate(
 
     This diagnostic tool helps tune the sampling parameters.
 
-    Parameters
-    ----------
-    model : IsingModel
-        The Ising model.
-    n_steps : int, optional
-        Number of steps to run. Default is 10000.
-    temperature : float, optional
-        Sampling temperature. Default is 1.0.
-    key : jnp.ndarray
-        JAX random key.
+    Args:
+        model (IsingModel): The Ising model.
+        n_steps (int, optional): Number of steps to run. Default is 10000.
+        temperature (float, optional): Sampling temperature. Default is 1.0.
+        key (jnp.ndarray): JAX random key.
 
-    Returns
-    -------
-    acceptance_rate : float
-        Fraction of proposed moves that were accepted.
+    Returns:
+        float: Fraction of proposed moves that were accepted.
 
-    Examples
-    --------
-    >>> from jax_spin.sampling.metropolis import compute_acceptance_rate
-    >>> acceptance = compute_acceptance_rate(model, temperature=1.0, key=key)
-    >>> print(f"Acceptance rate: {acceptance:.2%}")
+    Examples:
+        >>> from jax_spin.sampling.metropolis import compute_acceptance_rate
+        >>> acceptance = compute_acceptance_rate(model, temperature=1.0, key=key)
+        >>> print(f"Acceptance rate: {acceptance:.2%}")
 
-    Notes
-    -----
-    Typical acceptance rates:
-    - Too high (>90%): Temperature may be too high, consider lowering
-    - Optimal (20-50%): Good exploration-exploitation balance
-    - Too low (<10%): Temperature may be too low, or system is frustrated
+    Notes:
+        Typical acceptance rates:
+        - Too high (>90%): Temperature may be too high, consider lowering
+        - Optimal (20-50%): Good exploration-exploitation balance
+        - Too low (<10%): Temperature may be too low, or system is frustrated
     """
     key, subkey = jax.random.split(key)
     initial_state = 2 * jax.random.bernoulli(subkey, p=0.5, shape=(model.n_spins,)) - 1

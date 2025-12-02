@@ -23,15 +23,11 @@ class Model(eqx.Module, ABC):
     def energy(self, state: jnp.ndarray) -> float:
         """Compute the energy (Hamiltonian) of a state.
 
-        Parameters
-        ----------
-        state : jnp.ndarray
-            Spin configuration of shape (n_spins,).
+        Args:
+            state (jnp.ndarray): Spin configuration of shape (n_spins,).
 
-        Returns
-        -------
-        float
-            Energy H(state).
+        Returns:
+            float: Energy H(state).
         """
         pass
 
@@ -42,17 +38,12 @@ class Model(eqx.Module, ABC):
         The local field determines the conditional probability of a spin
         given all other spins in the system.
 
-        Parameters
-        ----------
-        state : jnp.ndarray
-            Spin configuration of shape (n_spins,).
-        idx : int
-            Index of the spin site.
+        Args:
+            state (jnp.ndarray): Spin configuration of shape (n_spins,).
+            idx (int): Index of the spin site.
 
-        Returns
-        -------
-        float
-            Local field at site idx.
+        Returns:
+            float: Local field at site idx.
         """
         pass
 
@@ -61,10 +52,8 @@ class Model(eqx.Module, ABC):
     def n_spins(self) -> int:
         """Number of spins in the model.
 
-        Returns
-        -------
-        int
-            Number of spins.
+        Returns:
+            int: Number of spins.
         """
         pass
 
@@ -80,41 +69,33 @@ class IsingModel(Model):
     where :math:`s_i \\in \\{-1, +1\\}` are binary spins, :math:`J_{ij}` are
     coupling parameters, and :math:`h_i` are external fields.
 
-    Parameters
-    ----------
-    J : jnp.ndarray
-        Coupling matrix of shape (n_spins, n_spins).
-        For physical models, should be symmetric (:math:`J_{ij} = J_{ji}`)
-        with zero diagonal (:math:`J_{ii} = 0`).
-    h : jnp.ndarray
-        External field vector of shape (n_spins,).
+    Args:
+        J (jnp.ndarray): Coupling matrix of shape (n_spins, n_spins).
+            For physical models, should be symmetric (:math:`J_{ij} = J_{ji}`)
+            with zero diagonal (:math:`J_{ii} = 0`).
+        h (jnp.ndarray): External field vector of shape (n_spins,).
 
-    Attributes
-    ----------
-    J : jnp.ndarray
-        Coupling matrix.
-    h : jnp.ndarray
-        External fields.
-    n_spins : int
-        Number of spins in the model.
+    Attributes:
+        J (jnp.ndarray): Coupling matrix.
+        h (jnp.ndarray): External fields.
+        n_spins (int): Number of spins in the model.
 
-    Examples
-    --------
-    >>> import jax.numpy as jnp
-    >>> from jax_spin.models import IsingModel
-    >>>
-    >>> # Create a simple 2-spin ferromagnetic model
-    >>> J = jnp.array([[0.0, -1.0], [-1.0, 0.0]])
-    >>> h = jnp.array([0.5, -0.5])
-    >>> model = IsingModel(J=J, h=h)
-    >>>
-    >>> # Compute energy of a state
-    >>> state = jnp.array([1, -1])
-    >>> energy = model.energy(state)
-    >>> print(f"Energy: {energy}")
-    >>>
-    >>> # Apply gauge transformation
-    >>> model_sym = model.gauge_transform("standard")
+    Examples:
+        >>> import jax.numpy as jnp
+        >>> from jax_spin.models import IsingModel
+        >>>
+        >>> # Create a simple 2-spin ferromagnetic model
+        >>> J = jnp.array([[0.0, -1.0], [-1.0, 0.0]])
+        >>> h = jnp.array([0.5, -0.5])
+        >>> model = IsingModel(J=J, h=h)
+        >>>
+        >>> # Compute energy of a state
+        >>> state = jnp.array([1, -1])
+        >>> energy = model.energy(state)
+        >>> print(f"Energy: {energy}")
+        >>>
+        >>> # Apply gauge transformation
+        >>> model_sym = model.gauge_transform("standard")
     """
 
     J: jnp.ndarray
@@ -123,17 +104,12 @@ class IsingModel(Model):
     def __init__(self, J: jnp.ndarray, h: jnp.ndarray):
         """Initialize Ising model.
 
-        Parameters
-        ----------
-        J : jnp.ndarray
-            Coupling matrix of shape (n_spins, n_spins).
-        h : jnp.ndarray
-            External fields of shape (n_spins,).
+        Args:
+            J (jnp.ndarray): Coupling matrix of shape (n_spins, n_spins).
+            h (jnp.ndarray): External fields of shape (n_spins,).
 
-        Raises
-        ------
-        ValueError
-            If J and h dimensions are incompatible.
+        Raises:
+            ValueError: If J and h dimensions are incompatible.
         """
         if J.ndim != 2 or J.shape[0] != J.shape[1]:
             raise ValueError(f"J must be a square matrix, got shape {J.shape}")
@@ -152,10 +128,8 @@ class IsingModel(Model):
     def n_spins(self) -> int:
         """Number of spins in the model.
 
-        Returns
-        -------
-        int
-            Number of spins.
+        Returns:
+            int: Number of spins.
         """
         return self.h.shape[0]
 
@@ -165,24 +139,19 @@ class IsingModel(Model):
         The energy is computed as:
         H = -0.5 * sum_ij J_ij * s_i * s_j - sum_i h_i * s_i
 
-        Parameters
-        ----------
-        state : jnp.ndarray
-            Spin configuration of shape (n_spins,) with values in {-1, +1}.
+        Args:
+            state (jnp.ndarray): Spin configuration of shape (n_spins,) with values in {-1, +1}.
 
-        Returns
-        -------
-        float
-            Energy H(state).
+        Returns:
+            float: Energy H(state).
 
-        Examples
-        --------
-        >>> J = jnp.array([[0.0, -1.0], [-1.0, 0.0]])
-        >>> h = jnp.array([0.0, 0.0])
-        >>> model = IsingModel(J=J, h=h)
-        >>> state = jnp.array([1, 1])
-        >>> model.energy(state)  # Ferromagnetic coupling favors aligned spins
-        1.0
+        Examples:
+            >>> J = jnp.array([[0.0, -1.0], [-1.0, 0.0]])
+            >>> h = jnp.array([0.0, 0.0])
+            >>> model = IsingModel(J=J, h=h)
+            >>> state = jnp.array([1, 1])
+            >>> model.energy(state)  # Ferromagnetic coupling favors aligned spins
+            1.0
         """
         interact = jnp.einsum("ij,i,j->", self.J, state, state)
         field = jnp.dot(self.h, state)
@@ -196,26 +165,20 @@ class IsingModel(Model):
 
         This determines the conditional probability P(s_i | s_{-i}).
 
-        Parameters
-        ----------
-        state : jnp.ndarray
-            Spin configuration of shape (n_spins,).
-        idx : int
-            Index of the spin site (0 <= idx < n_spins).
+        Args:
+            state (jnp.ndarray): Spin configuration of shape (n_spins,).
+            idx (int): Index of the spin site (0 <= idx < n_spins).
 
-        Returns
-        -------
-        float
-            Local field at site idx.
+        Returns:
+            float: Local field at site idx.
 
-        Examples
-        --------
-        >>> J = jnp.array([[0.0, -1.0], [-1.0, 0.0]])
-        >>> h = jnp.array([0.5, -0.5])
-        >>> model = IsingModel(J=J, h=h)
-        >>> state = jnp.array([1, -1])
-        >>> model.local_field(state, 0)  # h[0] + J[0,1] * state[1]
-        1.5
+        Examples:
+            >>> J = jnp.array([[0.0, -1.0], [-1.0, 0.0]])
+            >>> h = jnp.array([0.5, -0.5])
+            >>> model = IsingModel(J=J, h=h)
+            >>> state = jnp.array([1, -1])
+            >>> model.local_field(state, 0)  # h[0] + J[0,1] * state[1]
+            1.5
         """
         return self.h[idx] + jnp.dot(self.J[idx], state)
 
@@ -229,20 +192,15 @@ class IsingModel(Model):
 
         This is used in pseudolikelihood-based inference methods.
 
-        Parameters
-        ----------
-        state : jnp.ndarray
-            Spin configuration of shape (n_spins,).
+        Args:
+            state (jnp.ndarray): Spin configuration of shape (n_spins,).
 
-        Returns
-        -------
-        float
-            Negative log-pseudolikelihood.
+        Returns:
+            float: Negative log-pseudolikelihood.
 
-        Notes
-        -----
-        This assumes J has zero diagonal. If not, the diagonal is implicitly
-        ignored in the computation.
+        Notes:
+            This assumes J has zero diagonal. If not, the diagonal is implicitly
+            ignored in the computation.
         """
         # Compute all local fields efficiently
         # This assumes J has zero diagonal
@@ -257,38 +215,31 @@ class IsingModel(Model):
         physical or numerical properties. Common gauges include symmetrization
         and row normalization.
 
-        Parameters
-        ----------
-        gauge : str
-            Type of gauge transformation. Options:
-            - "symmetric": Enforce J_ij = J_ji
-            - "diagonal_zero": Set J_ii = 0
-            - "row_normalize": Normalize each row to unit L2 norm
-            - "standard": Apply symmetric + diagonal_zero
+        Args:
+            gauge (str): Type of gauge transformation. Options:
+                - "symmetric": Enforce J_ij = J_ji
+                - "diagonal_zero": Set J_ii = 0
+                - "row_normalize": Normalize each row to unit L2 norm
+                - "standard": Apply symmetric + diagonal_zero
 
-        Returns
-        -------
-        IsingModel
-            New model with transformed parameters.
+        Returns:
+            IsingModel: New model with transformed parameters.
 
-        Raises
-        ------
-        ValueError
-            If gauge type is unknown.
+        Raises:
+            ValueError: If gauge type is unknown.
 
-        Examples
-        --------
-        >>> J = jnp.array([[1.0, 2.0], [3.0, 4.0]])
-        >>> h = jnp.array([0.0, 0.0])
-        >>> model = IsingModel(J=J, h=h)
-        >>>
-        >>> # Make symmetric
-        >>> model_sym = model.gauge_transform("symmetric")
-        >>> jnp.allclose(model_sym.J, model_sym.J.T)
-        True
-        >>>
-        >>> # Standard gauge (symmetric + diagonal zero)
-        >>> model_std = model.gauge_transform("standard")
+        Examples:
+            >>> J = jnp.array([[1.0, 2.0], [3.0, 4.0]])
+            >>> h = jnp.array([0.0, 0.0])
+            >>> model = IsingModel(J=J, h=h)
+            >>>
+            >>> # Make symmetric
+            >>> model_sym = model.gauge_transform("symmetric")
+            >>> jnp.allclose(model_sym.J, model_sym.J.T)
+            True
+            >>>
+            >>> # Standard gauge (symmetric + diagonal zero)
+            >>> model_std = model.gauge_transform("standard")
         """
         if gauge == "symmetric":
             J_new = (self.J + self.J.T) / 2
@@ -319,16 +270,13 @@ class IsingModel(Model):
     def to_dict(self) -> dict[str, Any]:
         """Serialize model to dictionary.
 
-        Returns
-        -------
-        dict
-            Dictionary containing model parameters {'J': ..., 'h': ...}.
+        Returns:
+            dict: Dictionary containing model parameters {'J': ..., 'h': ...}.
 
-        Examples
-        --------
-        >>> model = IsingModel(J=jnp.eye(3), h=jnp.ones(3))
-        >>> params = model.to_dict()
-        >>> model_reloaded = IsingModel.from_dict(params)
+        Examples:
+            >>> model = IsingModel(J=jnp.eye(3), h=jnp.ones(3))
+            >>> params = model.to_dict()
+            >>> model_reloaded = IsingModel.from_dict(params)
         """
         return {"J": self.J, "h": self.h}
 
@@ -336,34 +284,25 @@ class IsingModel(Model):
     def from_dict(cls, params: dict[str, Any]) -> "IsingModel":
         """Load model from dictionary.
 
-        Parameters
-        ----------
-        params : dict
-            Dictionary with keys 'J' and 'h'.
+        Args:
+            params (dict): Dictionary with keys 'J' and 'h'.
 
-        Returns
-        -------
-        IsingModel
-            Reconstructed model.
+        Returns:
+            IsingModel: Reconstructed model.
 
-        Raises
-        ------
-        KeyError
-            If required keys are missing.
+        Raises:
+            KeyError: If required keys are missing.
 
-        Examples
-        --------
-        >>> params = {'J': jnp.eye(3), 'h': jnp.ones(3)}
-        >>> model = IsingModel.from_dict(params)
+        Examples:
+            >>> params = {'J': jnp.eye(3), 'h': jnp.ones(3)}
+            >>> model = IsingModel.from_dict(params)
         """
         return cls(J=params["J"], h=params["h"])
 
     def __repr__(self) -> str:
         """String representation of the model.
 
-        Returns
-        -------
-        str
-            Representation string.
+        Returns:
+            str: Representation string.
         """
         return f"IsingModel(n_spins={self.n_spins}, J_shape={self.J.shape}, h_shape={self.h.shape})"
