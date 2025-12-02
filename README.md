@@ -79,7 +79,7 @@ If you use `jax-spin` in your research, please cite:
 ```bibtex
 @software{jax_spin2024,
   title = {jax-spin: JAX-accelerated inference for Ising spin models},
-  author = {Mottes, Federico},
+  author = {Mottes, Francesco},
   year = {2024},
   url = {https://github.com/fmottes/jax-spin}
 }

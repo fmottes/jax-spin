@@ -1,7 +1,7 @@
 site_name: jax-spin Documentation
 site_description: JAX-accelerated inference for Ising spin models
 site_url: https://jax-spin.readthedocs.io
-site_author: Federico Mottes
+site_author: Francesco Mottes
 
 repo_url: https://github.com/fmottes/jax-spin
 repo_name: fmottes/jax-spin
