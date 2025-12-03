@@ -15,7 +15,6 @@ References:
            Boltzmann machines with noisy data." Physical Review Letters, 106, 090601.
 """
 
-import jax
 import jax.numpy as jnp
 
 from jax_spin.models import IsingModel
@@ -134,9 +133,6 @@ def fit_tap(
     X: jnp.ndarray,
     *,
     l2_regularization: float = 1e-8,
-    n_iter: int = 100,
-    damping: float = 0.1,
-    tol: float = 1e-6,
     validate: bool = True,
 ) -> IsingModel:
     """Infer Ising model parameters using TAP approximation.
@@ -149,12 +145,6 @@ def fit_tap(
         X (jnp.ndarray): Observed spin configurations of shape (n_samples, n_spins).
         l2_regularization (float, optional): L2 regularization for covariance matrix.
             Default is 1e-8.
-        n_iter (int, optional): Maximum number of iterations for field updates.
-            Default is 100.
-        damping (float, optional): Damping factor in (0, 1] for iterative updates.
-            Smaller values are more stable but slower. Default is 0.1.
-        tol (float, optional): Convergence tolerance for field updates. Iteration
-            stops when ||h_new - h_old|| < tol. Default is 1e-6.
         validate (bool, optional): If True, validate input data. Default is True.
 
     Returns:
@@ -174,29 +164,32 @@ def fit_tap(
         The reaction term :math:`m_i \\sum_j J_{ij}^2(1-m_j^2)` captures the cavity
         field correction.
 
-        **Implementation**: This uses the "practical TAP" approach for inverse problems
-        where couplings are obtained from the inverse covariance matrix (as in Mean Field)
-        and fields are iteratively refined with the Onsager reaction term. This is the
-        standard method used in the literature (Kappen & Rodríguez 1998, Aurell & Ekeberg 2012).
+        **Implementation**: In the inverse problem, the magnetizations :math:`m` and
+        couplings :math:`J` are obtained from the data, making the equation for :math:`h`
+        explicit (no iteration needed). The couplings are obtained from the inverse
+        covariance matrix (as in Mean Field), and the fields are computed directly with
+        the Onsager reaction term added.
 
         **Advantages over MF:**
         - More accurate for moderate correlations
         - Better estimates of coupling strengths
         - Accounts for local field corrections
+        - Still fast (single-pass, no iteration)
 
         **Limitations:**
         - Still assumes tree-like correlations
-        - May not converge for strongly frustrated systems
-        - More expensive than MF (iterative)
+        - Less accurate than full inference methods
+        - Assumes the spin-glass phase
 
     Examples:
         >>> from jax_spin.inference.analytic import fit_tap
         >>>
         >>> # Infer with TAP
-        >>> model = fit_tap(X, n_iter=50, damping=0.2)
+        >>> model = fit_tap(X)
         >>>
-        >>> # Check convergence (returns metadata in future)
-        >>> # Currently just returns model
+        >>> # Compare with Mean Field
+        >>> model_mf = fit_mean_field(X)
+        >>> # TAP includes Onsager correction in h
 
     See Also:
         fit_mean_field: Simpler but less accurate
@@ -229,29 +222,12 @@ def fit_tap(
     # Clip magnetizations for numerical stability
     m_safe = clip_magnetizations(m)
 
-    # Iteratively solve for fields with TAP correction
-    h = jnp.zeros_like(m)
+    # Compute fields with TAP correction (Onsager reaction term)
+    # In the inverse problem, m and J are fixed, so h can be computed directly
+    reaction_term = m * (J**2 @ (1 - m**2))
+    h = jnp.arctanh(m_safe) - J @ m + reaction_term
 
-    def tap_step(h_old, _):
-        """Single TAP iteration with damping."""
-        # Onsager reaction term: m_i * sum_j J_ij^2 * (1 - m_j^2)
-        reaction_term = m * (J**2 @ (1 - m**2))
-
-        # New field estimate
-        h_new = jnp.arctanh(m_safe) - J @ m + reaction_term
-
-        # Damped update for stability
-        h_updated = damping * h_new + (1 - damping) * h_old
-
-        return h_updated, jnp.linalg.norm(h_updated - h_old)
-
-    # Run iterations
-    h_final, diffs = jax.lax.scan(tap_step, h, None, length=n_iter)
-
-    # Could check convergence here if needed
-    # converged = diffs[-1] < tol
-
-    return IsingModel(J=J, h=h_final)
+    return IsingModel(J=J, h=h)
 
 
 def fit_independent_pair(

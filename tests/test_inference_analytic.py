@@ -125,7 +125,7 @@ class TestTAP:
     def test_basic_functionality(self, simple_data):
         """Test that TAP runs without errors."""
         X, _ = simple_data
-        model = fit_tap(X, n_iter=50)
+        model = fit_tap(X)
 
         assert isinstance(model, IsingModel)
         assert model.n_spins == 2
@@ -147,7 +147,7 @@ class TestTAP:
         X, _ = simple_data
 
         model_mf = fit_mean_field(X)
-        model_tap = fit_tap(X, n_iter=100)
+        model_tap = fit_tap(X)
 
         # J should be the same (both use MF for couplings)
         assert jnp.allclose(model_mf.J, model_tap.J, atol=1e-6)
@@ -157,30 +157,17 @@ class TestTAP:
         # This is expected - TAP adds a correction term
         _ = jnp.linalg.norm(model_mf.h - model_tap.h)
 
-    def test_damping_effect(self, simple_data):
-        """Test that damping parameter affects convergence."""
+    def test_deterministic(self, simple_data):
+        """Test that TAP is deterministic (no iteration randomness)."""
         X, _ = simple_data
 
-        # Low damping (more aggressive updates)
-        model_low_damp = fit_tap(X, n_iter=50, damping=0.5)
+        # Run twice, should get identical results
+        model_1 = fit_tap(X)
+        model_2 = fit_tap(X)
 
-        # High damping (more conservative)
-        model_high_damp = fit_tap(X, n_iter=50, damping=0.05)
-
-        # Both should produce valid models
-        assert jnp.all(jnp.isfinite(model_low_damp.h))
-        assert jnp.all(jnp.isfinite(model_high_damp.h))
-
-    def test_iteration_count(self, simple_data):
-        """Test different iteration counts."""
-        X, _ = simple_data
-
-        model_10 = fit_tap(X, n_iter=10)
-        model_100 = fit_tap(X, n_iter=100)
-
-        # Both should work, more iterations may give different h
-        assert isinstance(model_10, IsingModel)
-        assert isinstance(model_100, IsingModel)
+        # Should be exactly identical (no randomness)
+        assert jnp.allclose(model_1.J, model_2.J)
+        assert jnp.allclose(model_1.h, model_2.h)
 
     def test_validation(self):
         """Test input validation."""
@@ -352,7 +339,7 @@ class TestMethodComparison:
         X, _ = comparison_data
 
         model_mf = fit_mean_field(X)
-        model_tap = fit_tap(X, n_iter=50)
+        model_tap = fit_tap(X)
         model_ip = fit_independent_pair(X)
 
         # All should be valid
