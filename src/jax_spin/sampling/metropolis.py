@@ -116,7 +116,7 @@ def metropolis_chain(
 
 
 @eqx.filter_jit
-def sample_ensemble(
+def sample_chain_thinned(
     model: IsingModel,
     n_samples: int,
     burn_in: int = 1000,
@@ -126,15 +126,19 @@ def sample_ensemble(
     *,
     key: jnp.ndarray,
 ) -> jnp.ndarray:
-    """Sample an ensemble of states using Metropolis-Hastings.
+    """Sample states from a single Markov chain with burn-in and thinning.
 
-    Generates multiple independent samples with burn-in and thinning.
+    Performs sequential sampling from a single chain, retaining every `thinning`-th
+    state after an initial burn-in period. This provides better exploration than
+    parallel sampling from a single thermalized state.
 
     Args:
         model (IsingModel): The Ising model to sample from.
-        n_samples (int): Number of independent samples to generate.
-        burn_in (int, optional): Number of burn-in steps. Default is 1000.
-        thinning (int, optional): Number of steps between samples. Default is 10.
+        n_samples (int): Number of samples to retain.
+        burn_in (int, optional): Number of burn-in steps before collecting samples.
+            Default is 1000.
+        thinning (int, optional): Number of steps between retained samples to reduce
+            autocorrelation. Default is 10.
         initial_state (jnp.ndarray, optional): Initial spin configuration. If None,
             random initialization.
         temperature (float, optional): Sampling temperature. Default is 1.0.
@@ -147,7 +151,7 @@ def sample_ensemble(
         >>> import jax
         >>> import jax.numpy as jnp
         >>> from jax_spin.models import IsingModel
-        >>> from jax_spin.sampling.metropolis import sample_ensemble
+        >>> from jax_spin.sampling.metropolis import sample_chain_thinned
         >>>
         >>> # Create model
         >>> J = jnp.array([[0.0, -1.0], [-1.0, 0.0]])
@@ -156,12 +160,16 @@ def sample_ensemble(
         >>>
         >>> # Generate samples at low temperature
         >>> key = jax.random.PRNGKey(42)
-        >>> samples = sample_ensemble(
+        >>> samples = sample_chain_thinned(
         ...     model, n_samples=100, temperature=0.5, key=key
         ... )
 
     Notes:
         Total number of MH steps = burn_in + n_samples * thinning
+
+        This implementation uses sequential sampling from a single chain rather than
+        parallel sampling from the same starting point, which provides better
+        exploration of the state space and less biased estimates.
     """
     if initial_state is None:
         key, subkey = jax.random.split(key)
@@ -169,7 +177,7 @@ def sample_ensemble(
 
     # Burn-in phase
     key, key_burn = jax.random.split(key)
-    initial_state = metropolis_chain(
+    state = metropolis_chain(
         model,
         n_steps=burn_in,
         initial_state=initial_state,
@@ -178,23 +186,56 @@ def sample_ensemble(
         return_trajectory=False,
     )
 
-    # Sample with thinning
-    def sample_one(key):
-        """Generate one sample after thinning steps."""
-        return metropolis_chain(
-            model,
-            n_steps=thinning,
-            initial_state=initial_state,
-            temperature=temperature,
-            key=key,
-            return_trajectory=False,
+    beta = 1.0 / temperature
+    current_energy = model.energy(state)
+
+    def step_fn(carry, key_i):
+        """Run thinning steps and return the final state."""
+        state, energy = carry
+
+        # Pre-generate random choices for this thinning segment
+        key_idx, key_accept = jax.random.split(key_i)
+        spin_idxs = jax.random.choice(key_idx, model.n_spins, shape=(thinning,), replace=True)
+        u_accepts = jax.random.uniform(key_accept, shape=(thinning,))
+
+        def inner_step(carry_inner, args):
+            """Single Metropolis-Hastings step."""
+            state_inner, energy_inner = carry_inner
+            spin_idx, u_accept = args
+
+            # Propose flip
+            proposed_state = state_inner.at[spin_idx].set(-state_inner[spin_idx])
+            proposed_energy = model.energy(proposed_state)
+
+            # Metropolis acceptance criterion
+            delta_E = proposed_energy - energy_inner
+            accept_prob = jnp.minimum(1.0, jnp.exp(-beta * delta_E))
+
+            # Accept or reject
+            accepted = u_accept < accept_prob
+            new_state = jax.lax.select(accepted, proposed_state, state_inner)
+            new_energy = jax.lax.select(accepted, proposed_energy, energy_inner)
+
+            return (new_state, new_energy), None
+
+        # Run thinning steps
+        (new_state, new_energy), _ = jax.lax.scan(
+            inner_step, (state, energy), (spin_idxs, u_accepts)
         )
 
-    # Generate n_samples using vmap
+        return (new_state, new_energy), new_state
+
+    # Generate keys for each sampling segment
     keys = jax.random.split(key, n_samples)
-    samples = eqx.filter_vmap(sample_one)(keys)
+
+    # Run the chain, collecting one sample per thinning interval
+    _, samples = jax.lax.scan(step_fn, (state, current_energy), keys)
 
     return samples
+
+
+# Backward compatibility alias (deprecated)
+sample_ensemble = sample_chain_thinned
 
 
 def compute_acceptance_rate(
