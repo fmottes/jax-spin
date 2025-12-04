@@ -131,7 +131,7 @@ def gibbs_chain(
 
 
 @eqx.filter_jit
-def sample_chain_thinned(
+def sample_ensemble(
     model: IsingModel,
     n_samples: int,
     burn_in: int = 1000,
@@ -141,7 +141,7 @@ def sample_chain_thinned(
     key: jnp.ndarray,
     clamp_spins: dict[int, int] | None = None,
 ) -> jnp.ndarray:
-    """Sample states from a single Markov chain with burn-in and thinning.
+    """Sample an ensemble of states from a single Markov chain with thinning.
 
     Performs sequential sampling from a single chain using Gibbs sampling,
     retaining every `thinning`-th state after an initial burn-in period.
@@ -167,7 +167,7 @@ def sample_chain_thinned(
         >>> import jax
         >>> import jax.numpy as jnp
         >>> from jax_spin.models import IsingModel
-        >>> from jax_spin.sampling.gibbs import sample_chain_thinned
+        >>> from jax_spin.sampling.gibbs import sample_ensemble
         >>>
         >>> # Create model
         >>> J = jnp.array([[0.0, -1.0], [-1.0, 0.0]])
@@ -176,7 +176,7 @@ def sample_chain_thinned(
         >>>
         >>> # Generate samples
         >>> key = jax.random.PRNGKey(42)
-        >>> samples = sample_chain_thinned(
+        >>> samples = sample_ensemble(
         ...     model, n_samples=100, burn_in=1000, thinning=10, key=key
         ... )
         >>> print(samples.shape)  # (100, 2)
@@ -211,48 +211,16 @@ def sample_chain_thinned(
         return_trajectory=False,
     )
 
-    def cond_prob_plus_one(state_inner: jnp.ndarray, i: int) -> float:
-        """Conditional probability P(s_i = +1 | s_{-i})."""
-        h_loc = model.local_field(state_inner, i)
-        return jax.nn.sigmoid(2 * h_loc)
-
-    # Create boolean mask for clamped spins
-    if clamp_spins is not None:
-        is_clamped = jnp.zeros(model.n_spins, dtype=bool)
-        for idx in clamp_spins:
-            is_clamped = is_clamped.at[idx].set(True)
-    else:
-        is_clamped = jnp.zeros(model.n_spins, dtype=bool)
-
     def step_fn(state, key_i):
         """Run thinning steps and return the final state."""
-        # Pre-generate random choices for this thinning segment
-        key_idx, key_uniform = jax.random.split(key_i)
-        spin_idxs = jax.random.choice(key_idx, model.n_spins, shape=(thinning,), replace=True)
-        u_random = jax.random.uniform(key_uniform, shape=(thinning,))
-
-        def inner_step(state_inner, args):
-            """Single Gibbs update step."""
-            spin_idx, u_flip = args
-
-            # Only update if spin is not clamped
-            should_update = ~is_clamped[spin_idx]
-
-            p_plus = cond_prob_plus_one(state_inner, spin_idx)
-            new_spin = jax.lax.select(u_flip < p_plus, 1, -1)
-
-            # Conditionally update: if clamped, keep old value; otherwise use new value
-            state_inner = jax.lax.select(
-                should_update,
-                state_inner.at[spin_idx].set(new_spin),
-                state_inner,
-            )
-
-            return state_inner, None
-
-        # Run thinning steps
-        new_state, _ = jax.lax.scan(inner_step, state, (spin_idxs, u_random))
-
+        new_state = gibbs_chain(
+            model,
+            n_steps=thinning,
+            initial_state=state,
+            key=key_i,
+            clamp_spins=clamp_spins,
+            return_trajectory=False,
+        )
         return new_state, new_state
 
     # Generate keys for each sampling segment
@@ -262,7 +230,3 @@ def sample_chain_thinned(
     _, samples = jax.lax.scan(step_fn, state, keys)
 
     return samples
-
-
-# Backward compatibility alias (deprecated)
-sample_ensemble = sample_chain_thinned

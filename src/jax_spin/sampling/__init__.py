@@ -7,23 +7,14 @@ from Ising models:
 """
 
 from jax_spin.sampling.gibbs import gibbs_chain as gibbs_chain
-from jax_spin.sampling.gibbs import sample_chain_thinned as gibbs_sample_chain_thinned
+from jax_spin.sampling.gibbs import sample_ensemble as gibbs_ensemble
 from jax_spin.sampling.metropolis import compute_acceptance_rate, metropolis_chain
-from jax_spin.sampling.metropolis import (
-    sample_chain_thinned as metropolis_sample_chain_thinned,
-)
-
-# Backward compatibility aliases (deprecated)
-gibbs_ensemble = gibbs_sample_chain_thinned
-metropolis_ensemble = metropolis_sample_chain_thinned
+from jax_spin.sampling.metropolis import sample_ensemble as metropolis_ensemble
 
 __all__ = [
     "gibbs_chain",
-    "gibbs_sample_chain_thinned",
-    "metropolis_chain",
-    "metropolis_sample_chain_thinned",
-    "compute_acceptance_rate",
-    # Deprecated aliases
     "gibbs_ensemble",
+    "metropolis_chain",
     "metropolis_ensemble",
+    "compute_acceptance_rate",
 ]

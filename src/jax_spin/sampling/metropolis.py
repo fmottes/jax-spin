@@ -116,7 +116,7 @@ def metropolis_chain(
 
 
 @eqx.filter_jit
-def sample_chain_thinned(
+def sample_ensemble(
     model: IsingModel,
     n_samples: int,
     burn_in: int = 1000,
@@ -126,7 +126,7 @@ def sample_chain_thinned(
     *,
     key: jnp.ndarray,
 ) -> jnp.ndarray:
-    """Sample states from a single Markov chain with burn-in and thinning.
+    """Sample an ensemble of states from a single Markov chain with thinning.
 
     Performs sequential sampling from a single chain, retaining every `thinning`-th
     state after an initial burn-in period. This provides better exploration than
@@ -151,7 +151,7 @@ def sample_chain_thinned(
         >>> import jax
         >>> import jax.numpy as jnp
         >>> from jax_spin.models import IsingModel
-        >>> from jax_spin.sampling.metropolis import sample_chain_thinned
+        >>> from jax_spin.sampling.metropolis import sample_ensemble
         >>>
         >>> # Create model
         >>> J = jnp.array([[0.0, -1.0], [-1.0, 0.0]])
@@ -160,7 +160,7 @@ def sample_chain_thinned(
         >>>
         >>> # Generate samples at low temperature
         >>> key = jax.random.PRNGKey(42)
-        >>> samples = sample_chain_thinned(
+        >>> samples = sample_ensemble(
         ...     model, n_samples=100, temperature=0.5, key=key
         ... )
 
@@ -186,56 +186,25 @@ def sample_chain_thinned(
         return_trajectory=False,
     )
 
-    beta = 1.0 / temperature
-    current_energy = model.energy(state)
-
-    def step_fn(carry, key_i):
+    def step_fn(state, key_i):
         """Run thinning steps and return the final state."""
-        state, energy = carry
-
-        # Pre-generate random choices for this thinning segment
-        key_idx, key_accept = jax.random.split(key_i)
-        spin_idxs = jax.random.choice(key_idx, model.n_spins, shape=(thinning,), replace=True)
-        u_accepts = jax.random.uniform(key_accept, shape=(thinning,))
-
-        def inner_step(carry_inner, args):
-            """Single Metropolis-Hastings step."""
-            state_inner, energy_inner = carry_inner
-            spin_idx, u_accept = args
-
-            # Propose flip
-            proposed_state = state_inner.at[spin_idx].set(-state_inner[spin_idx])
-            proposed_energy = model.energy(proposed_state)
-
-            # Metropolis acceptance criterion
-            delta_E = proposed_energy - energy_inner
-            accept_prob = jnp.minimum(1.0, jnp.exp(-beta * delta_E))
-
-            # Accept or reject
-            accepted = u_accept < accept_prob
-            new_state = jax.lax.select(accepted, proposed_state, state_inner)
-            new_energy = jax.lax.select(accepted, proposed_energy, energy_inner)
-
-            return (new_state, new_energy), None
-
-        # Run thinning steps
-        (new_state, new_energy), _ = jax.lax.scan(
-            inner_step, (state, energy), (spin_idxs, u_accepts)
+        new_state = metropolis_chain(
+            model,
+            n_steps=thinning,
+            initial_state=state,
+            temperature=temperature,
+            key=key_i,
+            return_trajectory=False,
         )
-
-        return (new_state, new_energy), new_state
+        return new_state, new_state
 
     # Generate keys for each sampling segment
     keys = jax.random.split(key, n_samples)
 
     # Run the chain, collecting one sample per thinning interval
-    _, samples = jax.lax.scan(step_fn, (state, current_energy), keys)
+    _, samples = jax.lax.scan(step_fn, state, keys)
 
     return samples
-
-
-# Backward compatibility alias (deprecated)
-sample_ensemble = sample_chain_thinned
 
 
 def compute_acceptance_rate(
