@@ -6,7 +6,7 @@ import pytest
 
 from jax_spin.inference.analytic import fit_independent_pair, fit_mean_field, fit_tap
 from jax_spin.models import IsingModel
-from jax_spin.sampling.gibbs import sample_ensemble
+from jax_spin.sampling.gibbs import gibbs_ensemble
 
 
 class TestMeanField:
@@ -22,7 +22,7 @@ class TestMeanField:
 
         # Generate samples
         key = jax.random.PRNGKey(42)
-        X = sample_ensemble(model_true, n_samples=1000, burn_in=1000, thinning=10, key=key)
+        X = gibbs_ensemble(model_true, n_samples=1000, burn_in=1000, thinning=10, key=key)
         return X, model_true
 
     def test_basic_functionality(self, simple_data):
@@ -119,7 +119,7 @@ class TestTAP:
         model_true = IsingModel(J=J_true, h=h_true)
 
         key = jax.random.PRNGKey(42)
-        X = sample_ensemble(model_true, n_samples=1000, burn_in=1000, thinning=10, key=key)
+        X = gibbs_ensemble(model_true, n_samples=1000, burn_in=1000, thinning=10, key=key)
         return X, model_true
 
     def test_basic_functionality(self, simple_data):
@@ -198,7 +198,7 @@ class TestIndependentPair:
         model_true = IsingModel(J=J_true, h=h_true)
 
         key = jax.random.PRNGKey(42)
-        X = sample_ensemble(model_true, n_samples=1000, burn_in=1000, thinning=10, key=key)
+        X = gibbs_ensemble(model_true, n_samples=1000, burn_in=1000, thinning=10, key=key)
         return X, model_true
 
     def test_basic_functionality(self, simple_data):
@@ -245,13 +245,13 @@ class TestIndependentPair:
         J1 = jnp.array([[0.0, -1.0], [-1.0, 0.0]])
         h1 = jnp.zeros(2)
         model1 = IsingModel(J=J1, h=h1)
-        X1 = sample_ensemble(model1, n_samples=1000, key=key1)
+        X1 = gibbs_ensemble(model1, n_samples=1000, key=key1)
 
         # Pair 2: anticorrelated
         J2 = jnp.array([[0.0, 1.0], [1.0, 0.0]])
         h2 = jnp.zeros(2)
         model2 = IsingModel(J=J2, h=h2)
-        X2 = sample_ensemble(model2, n_samples=1000, key=key2)
+        X2 = gibbs_ensemble(model2, n_samples=1000, key=key2)
 
         # Combine into 4-spin system (independent pairs)
         X = jnp.concatenate([X1, X2], axis=1)
@@ -330,7 +330,7 @@ class TestMethodComparison:
 
         # Generate data
         key, subkey = jax.random.split(key)
-        X = sample_ensemble(model_true, n_samples=2000, burn_in=1000, thinning=20, key=subkey)
+        X = gibbs_ensemble(model_true, n_samples=2000, burn_in=1000, thinning=20, key=subkey)
 
         return X, model_true
 

@@ -116,7 +116,7 @@ def metropolis_chain(
 
 
 @eqx.filter_jit
-def sample_ensemble(
+def metropolis_ensemble(
     model: IsingModel,
     n_samples: int,
     burn_in: int = 1000,
@@ -151,7 +151,7 @@ def sample_ensemble(
         >>> import jax
         >>> import jax.numpy as jnp
         >>> from jax_spin.models import IsingModel
-        >>> from jax_spin.sampling.metropolis import sample_ensemble
+        >>> from jax_spin.sampling.metropolis import metropolis_ensemble
         >>>
         >>> # Create model
         >>> J = jnp.array([[0.0, -1.0], [-1.0, 0.0]])
@@ -160,7 +160,7 @@ def sample_ensemble(
         >>>
         >>> # Generate samples at low temperature
         >>> key = jax.random.PRNGKey(42)
-        >>> samples = sample_ensemble(
+        >>> samples = metropolis_ensemble(
         ...     model, n_samples=100, temperature=0.5, key=key
         ... )
 

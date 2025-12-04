@@ -131,7 +131,7 @@ def gibbs_chain(
 
 
 @eqx.filter_jit
-def sample_ensemble(
+def gibbs_ensemble(
     model: IsingModel,
     n_samples: int,
     burn_in: int = 1000,
@@ -167,7 +167,7 @@ def sample_ensemble(
         >>> import jax
         >>> import jax.numpy as jnp
         >>> from jax_spin.models import IsingModel
-        >>> from jax_spin.sampling.gibbs import sample_ensemble
+        >>> from jax_spin.sampling.gibbs import gibbs_ensemble
         >>>
         >>> # Create model
         >>> J = jnp.array([[0.0, -1.0], [-1.0, 0.0]])
@@ -176,7 +176,7 @@ def sample_ensemble(
         >>>
         >>> # Generate samples
         >>> key = jax.random.PRNGKey(42)
-        >>> samples = sample_ensemble(
+        >>> samples = gibbs_ensemble(
         ...     model, n_samples=100, burn_in=1000, thinning=10, key=key
         ... )
         >>> print(samples.shape)  # (100, 2)
