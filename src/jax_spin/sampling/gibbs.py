@@ -131,7 +131,7 @@ def gibbs_chain(
 
 
 @eqx.filter_jit
-def sample_ensemble(
+def gibbs_ensemble(
     model: IsingModel,
     n_samples: int,
     burn_in: int = 1000,
@@ -141,17 +141,19 @@ def sample_ensemble(
     key: jnp.ndarray,
     clamp_spins: dict[int, int] | None = None,
 ) -> jnp.ndarray:
-    """Sample an ensemble of independent states using Gibbs sampling.
+    """Sample an ensemble of states from a single Markov chain with thinning.
 
-    Generates multiple independent samples by running separate Markov chains
-    with burn-in and thinning to reduce autocorrelation.
+    Performs sequential sampling from a single chain using Gibbs sampling,
+    retaining every `thinning`-th state after an initial burn-in period.
+    This provides better exploration than parallel sampling from a single
+    thermalized state.
 
     Args:
         model (IsingModel): The Ising model to sample from.
-        n_samples (int): Number of independent samples to generate.
+        n_samples (int): Number of samples to retain.
         burn_in (int, optional): Number of burn-in steps to reach equilibrium
             before sampling. Default is 1000.
-        thinning (int, optional): Number of steps between consecutive samples
+        thinning (int, optional): Number of steps between retained samples
             to reduce autocorrelation. Default is 10.
         initial_state (jnp.ndarray, optional): Initial spin configuration. If None,
             random initialization.
@@ -165,7 +167,7 @@ def sample_ensemble(
         >>> import jax
         >>> import jax.numpy as jnp
         >>> from jax_spin.models import IsingModel
-        >>> from jax_spin.sampling.gibbs import sample_ensemble
+        >>> from jax_spin.sampling.gibbs import gibbs_ensemble
         >>>
         >>> # Create model
         >>> J = jnp.array([[0.0, -1.0], [-1.0, 0.0]])
@@ -174,7 +176,7 @@ def sample_ensemble(
         >>>
         >>> # Generate samples
         >>> key = jax.random.PRNGKey(42)
-        >>> samples = sample_ensemble(
+        >>> samples = gibbs_ensemble(
         ...     model, n_samples=100, burn_in=1000, thinning=10, key=key
         ... )
         >>> print(samples.shape)  # (100, 2)
@@ -184,6 +186,10 @@ def sample_ensemble(
 
         The samples are (approximately) independent draws from the Boltzmann
         distribution P(s) ∝ exp(-H(s)), assuming sufficient burn-in and thinning.
+
+        This implementation uses sequential sampling from a single chain rather than
+        parallel sampling from the same starting point, which provides better
+        exploration of the state space and less biased estimates.
     """
     if initial_state is None:
         key, subkey = jax.random.split(key)
@@ -196,7 +202,7 @@ def sample_ensemble(
 
     # Burn-in phase
     key, key_burn = jax.random.split(key)
-    initial_state = gibbs_chain(
+    state = gibbs_chain(
         model,
         n_steps=burn_in,
         initial_state=initial_state,
@@ -205,20 +211,22 @@ def sample_ensemble(
         return_trajectory=False,
     )
 
-    # Sample with thinning
-    def sample_one(key):
-        """Generate one sample after thinning steps."""
-        return gibbs_chain(
+    def step_fn(state, key_i):
+        """Run thinning steps and return the final state."""
+        new_state = gibbs_chain(
             model,
             n_steps=thinning,
-            initial_state=initial_state,
-            key=key,
+            initial_state=state,
+            key=key_i,
             clamp_spins=clamp_spins,
             return_trajectory=False,
         )
+        return new_state, new_state
 
-    # Generate n_samples using vmap
+    # Generate keys for each sampling segment
     keys = jax.random.split(key, n_samples)
-    samples = eqx.filter_vmap(sample_one)(keys)
+
+    # Run the chain, collecting one sample per thinning interval
+    _, samples = jax.lax.scan(step_fn, state, keys)
 
     return samples
