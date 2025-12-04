@@ -441,7 +441,7 @@ def fit_snis_mle(
     burn_in: int = 100,
     thinning: int = 10,
     n_samples: int = 100,
-    ess_threshold: float = 0.5,
+    ess_threshold: float = 0.95,
     ess_type: str = "perplexity",
     learning_rate: float = 1e-3,
     l1_reg: float = 0.0,
