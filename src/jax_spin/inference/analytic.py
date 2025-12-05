@@ -15,6 +15,7 @@ References:
            Boltzmann machines with noisy data." Physical Review Letters, 106, 090601.
 """
 
+import equinox as eqx
 import jax.numpy as jnp
 
 from jax_spin.models import IsingModel
@@ -105,28 +106,33 @@ def fit_mean_field(
     if validate:
         validate_spin_data(X)
 
-    # Compute statistics
-    m = compute_magnetizations(X)
-    C = compute_covariances(X)
+    @eqx.filter_jit
+    def _fit_mean_field_core(X: jnp.ndarray, l2_regularization: float) -> IsingModel:
+        """Core implementation of Mean Field inference."""
+        # Compute statistics
+        m = compute_magnetizations(X)
+        C = compute_covariances(X)
 
-    # Apply L2 regularization for numerical stability
-    n_spins = X.shape[1]
-    C_reg = C + l2_regularization * jnp.eye(n_spins)
+        # Apply L2 regularization for numerical stability
+        n_spins = X.shape[1]
+        C_reg = C + l2_regularization * jnp.eye(n_spins)
 
-    # Invert to get couplings: J ≈ -C^{-1}
-    J = -jnp.linalg.inv(C_reg)
+        # Invert to get couplings: J ≈ -C^{-1}
+        J = -jnp.linalg.inv(C_reg)
 
-    # Symmetrize (matrix inversion may introduce small asymmetries)
-    J = symmetrize_matrix(J)
+        # Symmetrize (matrix inversion may introduce small asymmetries)
+        J = symmetrize_matrix(J)
 
-    # Zero diagonal (no self-interactions)
-    J = zero_diagonal(J)
+        # Zero diagonal (no self-interactions)
+        J = zero_diagonal(J)
 
-    # Compute fields with magnetization clipping
-    m_safe = clip_magnetizations(m)
-    h = jnp.arctanh(m_safe) - J @ m
+        # Compute fields with magnetization clipping
+        m_safe = clip_magnetizations(m)
+        h = jnp.arctanh(m_safe) - J @ m
 
-    return IsingModel(J=J, h=h)
+        return IsingModel(J=J, h=h)
+
+    return _fit_mean_field_core(X, l2_regularization)
 
 
 def fit_tap(
@@ -208,26 +214,31 @@ def fit_tap(
     if validate:
         validate_spin_data(X)
 
-    # Compute statistics
-    m = compute_magnetizations(X)
-    C = compute_covariances(X)
+    @eqx.filter_jit
+    def _fit_tap_core(X: jnp.ndarray, l2_regularization: float) -> IsingModel:
+        """Core implementation of TAP inference."""
+        # Compute statistics
+        m = compute_magnetizations(X)
+        C = compute_covariances(X)
 
-    # Get couplings from MF approximation
-    n_spins = X.shape[1]
-    C_reg = C + l2_regularization * jnp.eye(n_spins)
-    J = -jnp.linalg.inv(C_reg)
-    J = symmetrize_matrix(J)
-    J = zero_diagonal(J)
+        # Get couplings from MF approximation
+        n_spins = X.shape[1]
+        C_reg = C + l2_regularization * jnp.eye(n_spins)
+        J = -jnp.linalg.inv(C_reg)
+        J = symmetrize_matrix(J)
+        J = zero_diagonal(J)
 
-    # Clip magnetizations for numerical stability
-    m_safe = clip_magnetizations(m)
+        # Clip magnetizations for numerical stability
+        m_safe = clip_magnetizations(m)
 
-    # Compute fields with TAP correction (Onsager reaction term)
-    # In the inverse problem, m and J are fixed, so h can be computed directly
-    reaction_term = m * (J**2 @ (1 - m**2))
-    h = jnp.arctanh(m_safe) - J @ m + reaction_term
+        # Compute fields with TAP correction (Onsager reaction term)
+        # In the inverse problem, m and J are fixed, so h can be computed directly
+        reaction_term = m * (J**2 @ (1 - m**2))
+        h = jnp.arctanh(m_safe) - J @ m + reaction_term
 
-    return IsingModel(J=J, h=h)
+        return IsingModel(J=J, h=h)
+
+    return _fit_tap_core(X, l2_regularization)
 
 
 def fit_independent_pair(
@@ -312,59 +323,66 @@ def fit_independent_pair(
     if validate:
         validate_spin_data(X)
 
-    # Compute statistics
-    m = compute_magnetizations(X)
-    corr = compute_correlations(X)  # <s_i s_j>
+    @eqx.filter_jit
+    def _fit_independent_pair_core(X: jnp.ndarray) -> IsingModel:
+        """Core implementation of Independent Pair inference."""
+        # Compute statistics
+        m = compute_magnetizations(X)
+        corr = compute_correlations(X)  # <s_i s_j>
 
-    # Clip for numerical stability
-    eps = 1e-12
-    m_clipped = jnp.clip(m, -1 + eps, 1 - eps)
-    corr_clipped = jnp.clip(corr, -1 + eps, 1 - eps)
+        # Clip for numerical stability
+        eps = 1e-12
+        m_clipped = jnp.clip(m, -1 + eps, 1 - eps)
+        corr_clipped = jnp.clip(corr, -1 + eps, 1 - eps)
 
-    # Compute joint probabilities for all pairs
-    m_i = m_clipped[:, None]
-    m_j = m_clipped[None, :]
-    C = corr_clipped
+        # Compute joint probabilities for all pairs
+        m_i = m_clipped[:, None]
+        m_j = m_clipped[None, :]
+        C = corr_clipped
 
-    p_pp = (1 + m_i + m_j + C) / 4  # P(s_i=+1, s_j=+1)
-    p_pm = (1 + m_i - m_j - C) / 4  # P(s_i=+1, s_j=-1)
-    p_mp = (1 - m_i + m_j - C) / 4  # P(s_i=-1, s_j=+1)
-    p_mm = (1 - m_i - m_j + C) / 4  # P(s_i=-1, s_j=-1)
+        p_pp = (1 + m_i + m_j + C) / 4  # P(s_i=+1, s_j=+1)
+        p_pm = (1 + m_i - m_j - C) / 4  # P(s_i=+1, s_j=-1)
+        p_mp = (1 - m_i + m_j - C) / 4  # P(s_i=-1, s_j=+1)
+        p_mm = (1 - m_i - m_j + C) / 4  # P(s_i=-1, s_j=-1)
 
-    # Ensure probabilities are valid (should sum to 1, all non-negative)
-    # Clipping above should handle this, but check for safety
-    p_sum = p_pp + p_pm + p_mp + p_mm
-    if not jnp.allclose(p_sum, 1.0, atol=1e-6):
+        # Ensure probabilities are valid (should sum to 1, all non-negative)
         # Renormalize if needed (shouldn't happen with proper data)
+        p_sum = p_pp + p_pm + p_mp + p_mm
+
+        # We can't use jnp.allclose inside JIT easily for conditional branching that depends on values
+        # So we just normalize unconditionally for safety
         p_pp /= p_sum
         p_pm /= p_sum
         p_mp /= p_sum
         p_mm /= p_sum
 
-    # Compute couplings from probability ratios
-    # J_ij = (1/4) * log(p_++ * p_-- / (p_+- * p_-+))
-    numerator = p_pp * p_mm
-    denominator = p_pm * p_mp
+        # Compute couplings from probability ratios
+        # J_ij = (1/4) * log(p_++ * p_-- / (p_+- * p_-+))
+        numerator = p_pp * p_mm
+        denominator = p_pm * p_mp
 
-    # Avoid log(0) or division by zero
-    numerator = jnp.maximum(numerator, eps)
-    denominator = jnp.maximum(denominator, eps)
+        # Avoid log(0) or division by zero
+        numerator = jnp.maximum(numerator, eps)
+        denominator = jnp.maximum(denominator, eps)
 
-    J = 0.25 * jnp.log(numerator / denominator)
+        J = 0.25 * jnp.log(numerator / denominator)
 
-    # Symmetrize and zero diagonal
-    J = symmetrize_matrix(J)
-    J = zero_diagonal(J)
+        # Symmetrize and zero diagonal
+        J = symmetrize_matrix(J)
+        J = zero_diagonal(J)
 
-    # Check for invalid values
-    if jnp.any(jnp.isnan(J)) or jnp.any(jnp.isinf(J)):
+        # Compute fields using MF consistency (approximation)
+        h = jnp.arctanh(m_clipped) - J @ m
+
+        return IsingModel(J=J, h=h)
+
+    model = _fit_independent_pair_core(X)
+
+    # Check for invalid values - this has to happen outside JIT if we want to raise
+    if jnp.any(jnp.isnan(model.J)) or jnp.any(jnp.isinf(model.J)):
         raise ValueError(
             "Independent Pair produced invalid couplings (NaN or Inf). "
             "This may indicate insufficient data or extreme correlations."
         )
 
-    # Compute fields using MF consistency (approximation)
-    # True IP would require different field calculation
-    h = jnp.arctanh(m_clipped) - J @ m
-
-    return IsingModel(J=J, h=h)
+    return model
