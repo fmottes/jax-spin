@@ -27,6 +27,7 @@ References
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 import equinox as eqx
 import jax
@@ -96,6 +97,51 @@ def _initialize_model(
     h = jax.random.normal(key_h, (n_spins,))
 
     return IsingModel(J=J, h=h)
+
+
+@eqx.filter_jit
+def _mcmc_mle_update_step(
+    model: IsingModel,
+    opt_state: Any,
+    samples: jnp.ndarray,
+    m_data: jnp.ndarray,
+    corr_data: jnp.ndarray,
+    l1_reg: float,
+    l2_reg: float,
+    opt: optax.GradientTransformation,
+):
+    """JIT-compiled update step for MCMC-MLE."""
+    # Compute model statistics
+    m_model = compute_magnetizations(samples)
+    corr_model = compute_correlations(samples)
+
+    # Compute log-likelihood gradient
+    dL_dJ = corr_data - corr_model
+    dL_dh = m_data - m_model
+
+    # Apply regularization
+    if l1_reg > 0.0:
+        dL_dJ = dL_dJ - l1_reg * jnp.sign(model.J)
+        dL_dh = dL_dh - l1_reg * jnp.sign(model.h)
+
+    if l2_reg > 0.0:
+        dL_dJ = dL_dJ - l2_reg * model.J
+        dL_dh = dL_dh - l2_reg * model.h
+
+    # Negate for gradient descent (optax minimizes, we want to maximize)
+    grad = IsingModel(J=-dL_dJ, h=-dL_dh)
+
+    # Enforce constraints
+    grad = _symmetrize_gradient(grad)
+
+    # Update model
+    updates, opt_state = opt.update(grad, opt_state, model)
+    model = eqx.apply_updates(model, updates)
+
+    # Track loss (gradient magnitude as proxy)
+    loss = jnp.sum(dL_dJ**2) + jnp.sum(dL_dh**2)
+
+    return model, opt_state, loss
 
 
 def fit_mcmc_mle(
@@ -220,40 +266,6 @@ def fit_mcmc_mle(
         key=subkey,
     )[0]
 
-    @eqx.filter_jit
-    def update_step(model, opt_state, samples):
-        # Compute model statistics
-        m_model = compute_magnetizations(samples)
-        corr_model = compute_correlations(samples)
-
-        # Compute log-likelihood gradient
-        dL_dJ = corr_data - corr_model
-        dL_dh = m_data - m_model
-
-        # Apply regularization
-        if l1_reg > 0.0:
-            dL_dJ = dL_dJ - l1_reg * jnp.sign(model.J)
-            dL_dh = dL_dh - l1_reg * jnp.sign(model.h)
-
-        if l2_reg > 0.0:
-            dL_dJ = dL_dJ - l2_reg * model.J
-            dL_dh = dL_dh - l2_reg * model.h
-
-        # Negate for gradient descent (optax minimizes, we want to maximize)
-        grad = IsingModel(J=-dL_dJ, h=-dL_dh)
-
-        # Enforce constraints
-        grad = _symmetrize_gradient(grad)
-
-        # Update model
-        updates, opt_state = opt.update(grad, opt_state, model)
-        model = eqx.apply_updates(model, updates)
-
-        # Track loss (gradient magnitude as proxy)
-        loss = jnp.sum(dL_dJ**2) + jnp.sum(dL_dh**2)
-
-        return model, opt_state, loss
-
     losses = []
     pbar = tqdm(range(n_epochs), disable=not verbose, desc="MCMC-MLE")
 
@@ -271,7 +283,9 @@ def fit_mcmc_mle(
             )
 
             # Update model
-            model, opt_state, loss = update_step(model, opt_state, samples)
+            model, opt_state, loss = _mcmc_mle_update_step(
+                model, opt_state, samples, m_data, corr_data, l1_reg, l2_reg, opt
+            )
 
             losses.append(float(loss))
 
@@ -293,6 +307,42 @@ def fit_mcmc_mle(
         losses=jnp.array(losses),
         n_epochs_completed=len(losses),
     )
+
+
+def _pseudolikelihood_loss(
+    model: IsingModel,
+    X_batch: jnp.ndarray,
+    l1_reg: float,
+    l2_reg: float,
+) -> float:
+    """Negative mean log-pseudolikelihood with regularization."""
+    nlpl = eqx.filter_vmap(model.neg_log_pseudolikelihood)(X_batch)
+    loss = jnp.mean(nlpl)
+
+    if l1_reg > 0.0:
+        loss = loss + l1_reg * (jnp.sum(jnp.abs(model.J)) + jnp.sum(jnp.abs(model.h)))
+
+    if l2_reg > 0.0:
+        loss = loss + l2_reg * (jnp.sum(model.J**2) + jnp.sum(model.h**2))
+
+    return loss
+
+
+@eqx.filter_jit
+def _pseudolikelihood_update_step(
+    model: IsingModel,
+    opt_state: Any,
+    X_batch: jnp.ndarray,
+    l1_reg: float,
+    l2_reg: float,
+    opt: optax.GradientTransformation,
+):
+    """JIT-compiled update step for pseudolikelihood."""
+    loss, grad = eqx.filter_value_and_grad(_pseudolikelihood_loss)(model, X_batch, l1_reg, l2_reg)
+    grad = _symmetrize_gradient(grad)
+    updates, opt_state = opt.update(grad, opt_state, model)
+    model = eqx.apply_updates(model, updates)
+    return model, opt_state, loss
 
 
 def fit_pseudolikelihood(
@@ -389,34 +439,9 @@ def fit_pseudolikelihood(
     key, subkey = jax.random.split(key)
     model = _initialize_model(n_spins, initial_model, subkey)
 
-    # Define loss function
-    def loss_fn(model: IsingModel, X_batch: jnp.ndarray) -> float:
-        """Negative mean log-pseudolikelihood with regularization."""
-        nlpl = eqx.filter_vmap(model.neg_log_pseudolikelihood)(X_batch)
-        loss = jnp.mean(nlpl)
-
-        if l1_reg > 0.0:
-            loss = loss + l1_reg * (jnp.sum(jnp.abs(model.J)) + jnp.sum(jnp.abs(model.h)))
-
-        if l2_reg > 0.0:
-            loss = loss + l2_reg * (jnp.sum(model.J**2) + jnp.sum(model.h**2))
-
-        return loss
-
-    # JIT-compile loss and gradient
-    loss_and_grad = eqx.filter_value_and_grad(loss_fn)
-
     # Initialize optimizer
     opt = optimizer(learning_rate=learning_rate)
     opt_state = opt.init(model)
-
-    @eqx.filter_jit
-    def update_step(model, opt_state, X_batch):
-        loss, grad = loss_and_grad(model, X_batch)
-        grad = _symmetrize_gradient(grad)
-        updates, opt_state = opt.update(grad, opt_state, model)
-        model = eqx.apply_updates(model, updates)
-        return model, opt_state, loss
 
     losses = []
     pbar = tqdm(range(n_epochs), disable=not verbose, desc="Pseudolikelihood")
@@ -424,7 +449,9 @@ def fit_pseudolikelihood(
     for epoch in pbar:
         try:
             # Update model
-            model, opt_state, loss = update_step(model, opt_state, X)
+            model, opt_state, loss = _pseudolikelihood_update_step(
+                model, opt_state, X, l1_reg, l2_reg, opt
+            )
 
             losses.append(float(loss))
 
@@ -441,6 +468,57 @@ def fit_pseudolikelihood(
         losses=jnp.array(losses),
         n_epochs_completed=len(losses),
     )
+
+
+@eqx.filter_jit
+def _snis_mle_update_step(
+    model: IsingModel,
+    opt_state: Any,
+    samples: jnp.ndarray,
+    E_ref: jnp.ndarray,
+    m_data: jnp.ndarray,
+    corr_data: jnp.ndarray,
+    l1_reg: float,
+    l2_reg: float,
+    opt: optax.GradientTransformation,
+):
+    """JIT-compiled update step for SNIS-MLE."""
+    # Compute importance weights
+    E_model = eqx.filter_vmap(model.energy)(samples)
+    weights = jax.nn.softmax(-(E_model - E_ref))
+
+    # Compute weighted model statistics
+    weighted_samples = samples * weights[:, None]
+    m_model = jnp.sum(weighted_samples, axis=0)
+    corr_model = samples.T @ weighted_samples
+
+    # Compute gradient
+    dL_dJ = corr_data - corr_model
+    dL_dh = m_data - m_model
+
+    # Apply regularization
+    if l1_reg > 0.0:
+        dL_dJ = dL_dJ - l1_reg * jnp.sign(model.J)
+        dL_dh = dL_dh - l1_reg * jnp.sign(model.h)
+
+    if l2_reg > 0.0:
+        dL_dJ = dL_dJ - l2_reg * model.J
+        dL_dh = dL_dh - l2_reg * model.h
+
+    # Negate for gradient descent
+    grad = IsingModel(J=-dL_dJ, h=-dL_dh)
+
+    # Enforce constraints
+    grad = _symmetrize_gradient(grad)
+
+    # Update model
+    updates, opt_state = opt.update(grad, opt_state, model)
+    model = eqx.apply_updates(model, updates)
+
+    # Track loss
+    loss = jnp.sum(dL_dJ**2) + jnp.sum(dL_dh**2)
+
+    return model, opt_state, loss, weights
 
 
 def fit_snis_mle(
@@ -578,45 +656,6 @@ def fit_snis_mle(
             log_w = jnp.where(weights > 0, jnp.log(weights), 0.0)
             return jnp.exp(-jnp.sum(weights * log_w))
 
-    @eqx.filter_jit
-    def update_step(model, opt_state, samples, E_ref):
-        # Compute importance weights
-        E_model = eqx.filter_vmap(model.energy)(samples)
-        weights = jax.nn.softmax(-(E_model - E_ref))
-
-        # Compute weighted model statistics
-        weighted_samples = samples * weights[:, None]
-        m_model = jnp.sum(weighted_samples, axis=0)
-        corr_model = samples.T @ weighted_samples
-
-        # Compute gradient
-        dL_dJ = corr_data - corr_model
-        dL_dh = m_data - m_model
-
-        # Apply regularization
-        if l1_reg > 0.0:
-            dL_dJ = dL_dJ - l1_reg * jnp.sign(model.J)
-            dL_dh = dL_dh - l1_reg * jnp.sign(model.h)
-
-        if l2_reg > 0.0:
-            dL_dJ = dL_dJ - l2_reg * model.J
-            dL_dh = dL_dh - l2_reg * model.h
-
-        # Negate for gradient descent
-        grad = IsingModel(J=-dL_dJ, h=-dL_dh)
-
-        # Enforce constraints
-        grad = _symmetrize_gradient(grad)
-
-        # Update model
-        updates, opt_state = opt.update(grad, opt_state, model)
-        model = eqx.apply_updates(model, updates)
-
-        # Track loss
-        loss = jnp.sum(dL_dJ**2) + jnp.sum(dL_dh**2)
-
-        return model, opt_state, loss, weights
-
     # Initialize - samples will be generated on first iteration
     samples = None
     weights = None
@@ -663,7 +702,9 @@ def fit_snis_mle(
                 n_resample_triggered += 1
 
             # Update model
-            model, opt_state, loss, weights = update_step(model, opt_state, samples, E_ref)
+            model, opt_state, loss, weights = _snis_mle_update_step(
+                model, opt_state, samples, E_ref, m_data, corr_data, l1_reg, l2_reg, opt
+            )
 
             losses.append(float(loss))
 
