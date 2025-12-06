@@ -6,16 +6,16 @@ import pytest
 
 from jax_spin.models import IsingModel
 from jax_spin.sampling import (
+    autocorrelation,
     compute_acceptance_rate,
-    compute_autocorrelation,
-    compute_ess,
-    compute_integrated_autocorr_time,
-    compute_rhat,
-    compute_split_rhat,
+    ess,
     gibbs_chain,
     gibbs_ensemble,
+    integrated_autocorr_time,
     metropolis_chain,
     metropolis_ensemble,
+    rhat,
+    split_rhat,
     summarize_diagnostics,
 )
 
@@ -460,24 +460,24 @@ class TestMCMCDiagnostics:
     def test_autocorrelation_shape(self, trajectory):
         """Test autocorrelation returns correct shape."""
         max_lag = 50
-        acf = compute_autocorrelation(trajectory, max_lag=max_lag, per_spin=False)
+        acf = autocorrelation(trajectory, max_lag=max_lag, per_spin=False)
         assert acf.shape == (max_lag + 1,)
 
-        acf_per_spin = compute_autocorrelation(trajectory, max_lag=max_lag, per_spin=True)
+        acf_per_spin = autocorrelation(trajectory, max_lag=max_lag, per_spin=True)
         n_spins = trajectory.shape[1]
         assert acf_per_spin.shape == (max_lag + 1, n_spins)
 
     def test_autocorrelation_lag_zero(self, trajectory):
         """Test that autocorrelation at lag 0 is 1."""
-        acf = compute_autocorrelation(trajectory, max_lag=10, per_spin=False)
+        acf = autocorrelation(trajectory, max_lag=10, per_spin=False)
         assert jnp.allclose(acf[0], 1.0, atol=1e-5)
 
-        acf_per_spin = compute_autocorrelation(trajectory, max_lag=10, per_spin=True)
+        acf_per_spin = autocorrelation(trajectory, max_lag=10, per_spin=True)
         assert jnp.allclose(acf_per_spin[0], 1.0, atol=1e-5)
 
     def test_autocorrelation_decreases(self, trajectory):
         """Test that autocorrelation generally decreases with lag."""
-        acf = compute_autocorrelation(trajectory, max_lag=50, per_spin=False)
+        acf = autocorrelation(trajectory, max_lag=50, per_spin=False)
 
         # For most MCMC chains, ACF should decay
         # Check that ACF at lag 50 is less than ACF at lag 1
@@ -485,88 +485,88 @@ class TestMCMCDiagnostics:
 
     def test_autocorrelation_bounds(self, trajectory):
         """Test that autocorrelation is bounded in [-1, 1]."""
-        acf = compute_autocorrelation(trajectory, max_lag=100, per_spin=False)
+        acf = autocorrelation(trajectory, max_lag=100, per_spin=False)
         assert jnp.all(acf >= -1.0)
         assert jnp.all(acf <= 1.0)
 
     def test_ess_positive(self, trajectory):
         """Test that ESS is positive."""
-        ess = compute_ess(trajectory, per_spin=False)
-        assert ess > 0
+        ess_value = ess(trajectory, per_spin=False)
+        assert ess_value > 0
 
-        ess_per_spin = compute_ess(trajectory, per_spin=True)
+        ess_per_spin = ess(trajectory, per_spin=True)
         assert jnp.all(ess_per_spin > 0)
 
     def test_ess_less_than_n_steps(self, trajectory):
         """Test that ESS is at most equal to n_steps."""
         n_steps = trajectory.shape[0]
-        ess = compute_ess(trajectory, per_spin=False)
+        ess_value = ess(trajectory, per_spin=False)
         # ESS should be <= n_steps (with some numerical tolerance)
-        assert ess <= n_steps * 1.01
+        assert ess_value <= n_steps * 1.01
 
-        ess_per_spin = compute_ess(trajectory, per_spin=True)
+        ess_per_spin = ess(trajectory, per_spin=True)
         assert jnp.all(ess_per_spin <= n_steps * 1.01)
 
     def test_iat_positive(self, trajectory):
         """Test that integrated autocorrelation time is positive."""
-        iat = compute_integrated_autocorr_time(trajectory, per_spin=False)
+        iat = integrated_autocorr_time(trajectory, per_spin=False)
         assert iat > 0
 
-        iat_per_spin = compute_integrated_autocorr_time(trajectory, per_spin=True)
+        iat_per_spin = integrated_autocorr_time(trajectory, per_spin=True)
         assert jnp.all(iat_per_spin > 0)
 
     def test_iat_ess_relationship(self, trajectory):
         """Test that ESS ≈ n_steps / IAT."""
         n_steps = trajectory.shape[0]
-        ess = compute_ess(trajectory, max_lag=100, per_spin=False)
-        iat = compute_integrated_autocorr_time(trajectory, max_lag=100, per_spin=False)
+        ess_value = ess(trajectory, max_lag=100, per_spin=False)
+        iat = integrated_autocorr_time(trajectory, max_lag=100, per_spin=False)
 
         # ESS = n_steps / IAT (approximately, when averaged across spins)
         # The relationship holds exactly per-spin, but averaging introduces some error
         expected_ess = n_steps / iat
-        assert jnp.allclose(ess, expected_ess, rtol=0.15)  # 15% tolerance for averaged values
+        assert jnp.allclose(ess_value, expected_ess, rtol=0.15)  # 15% tolerance for averaged values
 
     def test_rhat_multiple_chains(self, multiple_trajectories):
         """Test R-hat with multiple chains."""
-        rhat = compute_rhat(multiple_trajectories, split_chains=False)
+        rhat_values = rhat(multiple_trajectories, split_chains=False)
 
         # Should return one value per spin
         n_spins = multiple_trajectories.shape[2]
-        assert rhat.shape == (n_spins,)
+        assert rhat_values.shape == (n_spins,)
 
         # R-hat should be close to 1 for converged chains
         # (relaxed threshold for stochastic test)
-        assert jnp.all(rhat > 0.9)
-        assert jnp.all(rhat < 1.5)
+        assert jnp.all(rhat_values > 0.9)
+        assert jnp.all(rhat_values < 1.5)
 
     def test_rhat_split_chain(self, trajectory):
         """Test R-hat with split chain."""
-        rhat = compute_rhat(trajectory, split_chains=True)
+        rhat_values = rhat(trajectory, split_chains=True)
 
         n_spins = trajectory.shape[1]
-        assert rhat.shape == (n_spins,)
+        assert rhat_values.shape == (n_spins,)
 
         # R-hat should be positive
-        assert jnp.all(rhat > 0)
+        assert jnp.all(rhat_values > 0)
 
     def test_split_rhat(self, trajectory):
         """Test split R-hat computation."""
-        rhat = compute_split_rhat(trajectory, n_splits=2)
+        rhat_split = split_rhat(trajectory, n_splits=2)
 
         n_spins = trajectory.shape[1]
-        assert rhat.shape == (n_spins,)
+        assert rhat_split.shape == (n_spins,)
 
-        # Should give same result as compute_rhat with split_chains=True
-        rhat_direct = compute_rhat(trajectory, split_chains=True)
-        assert jnp.allclose(rhat, rhat_direct, rtol=1e-5)
+        # Should give same result as rhat with split_chains=True
+        rhat_direct = rhat(trajectory, split_chains=True)
+        assert jnp.allclose(rhat_split, rhat_direct, rtol=1e-5)
 
     def test_split_rhat_multiple_splits(self, trajectory):
         """Test split R-hat with more splits."""
-        rhat = compute_split_rhat(trajectory, n_splits=4)
+        rhat_values = split_rhat(trajectory, n_splits=4)
 
         n_spins = trajectory.shape[1]
-        assert rhat.shape == (n_spins,)
-        assert jnp.all(rhat > 0)
+        assert rhat_values.shape == (n_spins,)
+        assert jnp.all(rhat_values > 0)
 
     def test_summarize_diagnostics_no_print(self, trajectory):
         """Test summary diagnostics returns correct structure."""
@@ -597,25 +597,25 @@ class TestMCMCDiagnostics:
 
         @jax.jit
         def compute_all_jit(traj):
-            acf = compute_autocorrelation(traj, max_lag=20)
-            ess = compute_ess(traj, max_lag=20)
-            iat = compute_integrated_autocorr_time(traj, max_lag=20)
-            rhat = compute_split_rhat(traj, n_splits=2)
-            return acf, ess, iat, rhat
+            acf = autocorrelation(traj, max_lag=20)
+            ess_value = ess(traj, max_lag=20)
+            iat = integrated_autocorr_time(traj, max_lag=20)
+            rhat_value = split_rhat(traj, n_splits=2)
+            return acf, ess_value, iat, rhat_value
 
-        acf, ess, iat, rhat = compute_all_jit(trajectory)
+        acf, ess_value, iat, rhat_value = compute_all_jit(trajectory)
 
         # Just check they run without error and return expected shapes
         assert acf.shape == (21,)
-        assert isinstance(float(ess), float)
+        assert isinstance(float(ess_value), float)
         assert isinstance(float(iat), float)
-        assert rhat.shape == (trajectory.shape[1],)
+        assert rhat_value.shape == (trajectory.shape[1],)
 
     def test_diagnostics_vmap_compatibility(self, multiple_trajectories):
         """Test that diagnostics work with vmap."""
 
         def compute_ess_single(traj):
-            return compute_ess(traj, max_lag=20, per_spin=False)
+            return ess(traj, max_lag=20, per_spin=False)
 
         # Vmap over the chain dimension
         ess_per_chain = jax.vmap(compute_ess_single)(multiple_trajectories)
@@ -629,7 +629,7 @@ class TestMCMCDiagnostics:
         # All samples are identical
         constant_traj = jnp.ones((100, 5))
 
-        acf = compute_autocorrelation(constant_traj, max_lag=10, per_spin=False)
+        acf = autocorrelation(constant_traj, max_lag=10, per_spin=False)
 
         # With zero variance, autocorrelation should be handled gracefully
         # Should return 0 or 1 depending on implementation
@@ -638,7 +638,7 @@ class TestMCMCDiagnostics:
     def test_rhat_error_on_single_chain_no_split(self, trajectory):
         """Test that R-hat raises error with 2D input and split_chains=False."""
         with pytest.raises(ValueError, match="split_chains"):
-            compute_rhat(trajectory, split_chains=False)
+            rhat(trajectory, split_chains=False)
 
     def test_rhat_error_on_insufficient_chains(self):
         """Test that R-hat raises error with less than 2 chains."""
@@ -646,12 +646,12 @@ class TestMCMCDiagnostics:
         single_chain = jnp.ones((1, 100, 5))
 
         with pytest.raises(ValueError, match="at least 2 chains"):
-            compute_rhat(single_chain, split_chains=False)
+            rhat(single_chain, split_chains=False)
 
     def test_split_rhat_error_insufficient_splits(self, trajectory):
         """Test that split R-hat raises error with n_splits < 2."""
         with pytest.raises(ValueError, match="at least 2"):
-            compute_split_rhat(trajectory, n_splits=1)
+            split_rhat(trajectory, n_splits=1)
 
     def test_split_rhat_error_short_trajectory(self):
         """Test that split R-hat raises error with very short trajectory."""
@@ -659,7 +659,7 @@ class TestMCMCDiagnostics:
 
         # With n_splits=4, each segment would have only 2 steps
         with pytest.raises(ValueError, match="longer trajectory"):
-            compute_split_rhat(short_traj, n_splits=4)
+            split_rhat(short_traj, n_splits=4)
 
     def test_diagnostics_with_metropolis(self, simple_model):
         """Test diagnostics work with Metropolis sampler."""
@@ -673,23 +673,23 @@ class TestMCMCDiagnostics:
         )
 
         # All diagnostics should work
-        ess = compute_ess(trajectory)
-        iat = compute_integrated_autocorr_time(trajectory)
-        rhat = compute_split_rhat(trajectory, n_splits=2)
+        ess_value = ess(trajectory)
+        iat = integrated_autocorr_time(trajectory)
+        rhat_value = split_rhat(trajectory, n_splits=2)
 
-        assert ess > 0
+        assert ess_value > 0
         assert iat > 0
-        assert jnp.all(rhat > 0)
+        assert jnp.all(rhat_value > 0)
 
     def test_ess_iat_per_spin_consistency(self, trajectory):
         """Test that per-spin ESS and IAT are consistent with averages."""
-        ess_avg = compute_ess(trajectory, per_spin=False)
-        ess_per_spin = compute_ess(trajectory, per_spin=True)
+        ess_avg = ess(trajectory, per_spin=False)
+        ess_per_spin = ess(trajectory, per_spin=True)
 
         # Average should be close to mean of per-spin values
         assert jnp.allclose(ess_avg, jnp.mean(ess_per_spin), rtol=1e-5)
 
-        iat_avg = compute_integrated_autocorr_time(trajectory, per_spin=False)
-        iat_per_spin = compute_integrated_autocorr_time(trajectory, per_spin=True)
+        iat_avg = integrated_autocorr_time(trajectory, per_spin=False)
+        iat_per_spin = integrated_autocorr_time(trajectory, per_spin=True)
 
         assert jnp.allclose(iat_avg, jnp.mean(iat_per_spin), rtol=1e-5)

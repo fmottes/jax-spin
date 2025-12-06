@@ -10,7 +10,7 @@ import equinox as eqx
 from typing import Union
 
 
-def compute_autocorrelation(
+def autocorrelation(
     trajectory: jnp.ndarray,
     max_lag: int = 100,
     per_spin: bool = False
@@ -40,7 +40,7 @@ def compute_autocorrelation(
         >>> import jax.numpy as jnp
         >>> from jax_spin.models import IsingModel
         >>> from jax_spin.sampling import gibbs_chain
-        >>> from jax_spin.sampling.diagnostics import compute_autocorrelation
+        >>> from jax_spin.sampling.diagnostics import autocorrelation
         >>>
         >>> # Generate MCMC trajectory
         >>> model = IsingModel.create_random(n_spins=10, key=jax.random.PRNGKey(0))
@@ -50,14 +50,14 @@ def compute_autocorrelation(
         ... )
         >>>
         >>> # Compute average autocorrelation
-        >>> acf = compute_autocorrelation(trajectory, max_lag=50)
+        >>> acf = autocorrelation(trajectory, max_lag=50)
         >>> acf.shape
         (51,)
         >>> acf[0]  # Should be 1.0 at lag 0
         Array(1., dtype=float32)
         >>>
         >>> # Compute per-spin autocorrelation
-        >>> acf_per_spin = compute_autocorrelation(trajectory, max_lag=50, per_spin=True)
+        >>> acf_per_spin = autocorrelation(trajectory, max_lag=50, per_spin=True)
         >>> acf_per_spin.shape
         (51, 10)
 
@@ -106,7 +106,7 @@ def compute_autocorrelation(
         return jnp.mean(acf, axis=1)
 
 
-def compute_integrated_autocorr_time(
+def integrated_autocorr_time(
     trajectory: jnp.ndarray,
     max_lag: int = 100,
     per_spin: bool = False
@@ -133,7 +133,7 @@ def compute_integrated_autocorr_time(
         >>> import jax.numpy as jnp
         >>> from jax_spin.models import IsingModel
         >>> from jax_spin.sampling import gibbs_chain
-        >>> from jax_spin.sampling.diagnostics import compute_integrated_autocorr_time
+        >>> from jax_spin.sampling.diagnostics import integrated_autocorr_time
         >>>
         >>> # Generate MCMC trajectory
         >>> model = IsingModel.create_random(n_spins=10, key=jax.random.PRNGKey(0))
@@ -143,12 +143,12 @@ def compute_integrated_autocorr_time(
         ... )
         >>>
         >>> # Compute average IAT
-        >>> iat = compute_integrated_autocorr_time(trajectory, max_lag=50)
+        >>> iat = integrated_autocorr_time(trajectory, max_lag=50)
         >>> iat  # Number of steps for independent sample
         Array(5.234, dtype=float32)
         >>>
         >>> # Compute per-spin IAT
-        >>> iat_per_spin = compute_integrated_autocorr_time(trajectory, per_spin=True)
+        >>> iat_per_spin = integrated_autocorr_time(trajectory, per_spin=True)
         >>> iat_per_spin.shape
         (10,)
 
@@ -165,7 +165,7 @@ def compute_integrated_autocorr_time(
 
         The effective sample size can be estimated as: ESS ≈ n_steps / τ_int
     """
-    acf = compute_autocorrelation(trajectory, max_lag=max_lag, per_spin=True)
+    acf = autocorrelation(trajectory, max_lag=max_lag, per_spin=True)
 
     # IAT = 1 + 2 * sum of autocorrelations (excluding lag 0)
     # Sum over lags (axis 0), keeping spin dimension
@@ -177,7 +177,7 @@ def compute_integrated_autocorr_time(
         return jnp.mean(iat)
 
 
-def compute_ess(
+def ess(
     trajectory: jnp.ndarray,
     max_lag: int = 100,
     per_spin: bool = False
@@ -205,7 +205,7 @@ def compute_ess(
         >>> import jax.numpy as jnp
         >>> from jax_spin.models import IsingModel
         >>> from jax_spin.sampling import gibbs_chain
-        >>> from jax_spin.sampling.diagnostics import compute_ess
+        >>> from jax_spin.sampling.diagnostics import ess
         >>>
         >>> # Generate MCMC trajectory
         >>> model = IsingModel.create_random(n_spins=10, key=jax.random.PRNGKey(0))
@@ -215,12 +215,12 @@ def compute_ess(
         ... )
         >>>
         >>> # Compute average ESS
-        >>> ess = compute_ess(trajectory, max_lag=50)
-        >>> ess  # Effective number of independent samples
+        >>> eff_samples = ess(trajectory, max_lag=50)
+        >>> eff_samples  # Effective number of independent samples
         Array(191.2, dtype=float32)
         >>>
         >>> # With 1000 samples and ESS ~191, we have ~5x autocorrelation
-        >>> 1000 / ess
+        >>> 1000 / eff_samples
         Array(5.23, dtype=float32)
 
     Notes:
@@ -236,7 +236,7 @@ def compute_ess(
         indicates strong autocorrelation.
     """
     n_steps = trajectory.shape[0]
-    iat = compute_integrated_autocorr_time(trajectory, max_lag=max_lag, per_spin=True)
+    iat = integrated_autocorr_time(trajectory, max_lag=max_lag, per_spin=True)
 
     # ESS = n_steps / IAT, avoid division by very small numbers
     ess = n_steps / jnp.maximum(iat, 1e-10)
@@ -248,7 +248,7 @@ def compute_ess(
 
 
 @eqx.filter_jit
-def compute_rhat(trajectories: jnp.ndarray, split_chains: bool = True) -> jnp.ndarray:
+def rhat(trajectories: jnp.ndarray, split_chains: bool = True) -> jnp.ndarray:
     """Compute Gelman-Rubin R-hat convergence diagnostic.
 
     R-hat measures convergence by comparing within-chain and between-chain
@@ -272,7 +272,7 @@ def compute_rhat(trajectories: jnp.ndarray, split_chains: bool = True) -> jnp.nd
         >>> import jax.numpy as jnp
         >>> from jax_spin.models import IsingModel
         >>> from jax_spin.sampling import gibbs_chain
-        >>> from jax_spin.sampling.diagnostics import compute_rhat
+        >>> from jax_spin.sampling.diagnostics import rhat
         >>>
         >>> # Generate multiple MCMC chains
         >>> model = IsingModel.create_random(n_spins=10, key=jax.random.PRNGKey(0))
@@ -286,11 +286,11 @@ def compute_rhat(trajectories: jnp.ndarray, split_chains: bool = True) -> jnp.nd
         >>> trajectories = jnp.stack(chains)  # Shape: (4, 1000, 10)
         >>>
         >>> # Compute R-hat for each spin
-        >>> rhat = compute_rhat(trajectories, split_chains=False)
-        >>> rhat.shape
+        >>> rhat_values = rhat(trajectories, split_chains=False)
+        >>> rhat_values.shape
         (10,)
         >>> # All values should be close to 1.0 if converged
-        >>> jnp.all(rhat < 1.1)
+        >>> jnp.all(rhat_values < 1.1)
         Array(True, dtype=bool)
         >>>
         >>> # Can also use a single chain (will be split in half)
@@ -298,7 +298,7 @@ def compute_rhat(trajectories: jnp.ndarray, split_chains: bool = True) -> jnp.nd
         ...     model, n_steps=2000, key=jax.random.PRNGKey(2),
         ...     return_trajectory=True
         ... )
-        >>> rhat_split = compute_rhat(single_trajectory, split_chains=True)
+        >>> rhat_split = rhat(single_trajectory, split_chains=True)
         >>> rhat_split.shape
         (10,)
 
@@ -373,7 +373,7 @@ def compute_rhat(trajectories: jnp.ndarray, split_chains: bool = True) -> jnp.nd
 
 
 @eqx.filter_jit
-def compute_split_rhat(trajectory: jnp.ndarray, n_splits: int = 2) -> jnp.ndarray:
+def split_rhat(trajectory: jnp.ndarray, n_splits: int = 2) -> jnp.ndarray:
     """Compute R-hat by splitting a single chain into multiple segments.
 
     This is a convenience function that splits a single chain into n_splits
@@ -393,7 +393,7 @@ def compute_split_rhat(trajectory: jnp.ndarray, n_splits: int = 2) -> jnp.ndarra
         >>> import jax.numpy as jnp
         >>> from jax_spin.models import IsingModel
         >>> from jax_spin.sampling import gibbs_chain
-        >>> from jax_spin.sampling.diagnostics import compute_split_rhat
+        >>> from jax_spin.sampling.diagnostics import split_rhat
         >>>
         >>> # Generate long MCMC trajectory
         >>> model = IsingModel.create_random(n_spins=10, key=jax.random.PRNGKey(0))
@@ -403,8 +403,8 @@ def compute_split_rhat(trajectory: jnp.ndarray, n_splits: int = 2) -> jnp.ndarra
         ... )
         >>>
         >>> # Split into 4 segments and compute R-hat
-        >>> rhat = compute_split_rhat(trajectory, n_splits=4)
-        >>> rhat.shape
+        >>> rhat_values = split_rhat(trajectory, n_splits=4)
+        >>> rhat_values.shape
         (10,)
 
     Notes:
@@ -437,7 +437,7 @@ def compute_split_rhat(trajectory: jnp.ndarray, n_splits: int = 2) -> jnp.ndarra
 
     trajectories = jnp.stack(segments)  # Shape: (n_splits, segment_length, n_spins)
 
-    return compute_rhat(trajectories, split_chains=False)
+    return rhat(trajectories, split_chains=False)
 
 
 def summarize_diagnostics(
@@ -523,19 +523,19 @@ def summarize_diagnostics(
     n_steps, n_spins = trajectory.shape
 
     # Compute all diagnostics
-    ess = compute_ess(trajectory, max_lag=max_lag, per_spin=False)
-    ess_per_spin = compute_ess(trajectory, max_lag=max_lag, per_spin=True)
-    iat = compute_integrated_autocorr_time(trajectory, max_lag=max_lag, per_spin=False)
-    iat_per_spin = compute_integrated_autocorr_time(trajectory, max_lag=max_lag, per_spin=True)
-    rhat = compute_split_rhat(trajectory, n_splits=2)
-    acf = compute_autocorrelation(trajectory, max_lag=max_lag, per_spin=False)
+    ess_avg = ess(trajectory, max_lag=max_lag, per_spin=False)
+    ess_per_spin = ess(trajectory, max_lag=max_lag, per_spin=True)
+    iat_avg = integrated_autocorr_time(trajectory, max_lag=max_lag, per_spin=False)
+    iat_per_spin = integrated_autocorr_time(trajectory, max_lag=max_lag, per_spin=True)
+    rhat_values = split_rhat(trajectory, n_splits=2)
+    acf = autocorrelation(trajectory, max_lag=max_lag, per_spin=False)
 
     diagnostics = {
-        'ess': float(ess),
+        'ess': float(ess_avg),
         'ess_per_spin': ess_per_spin,
-        'iat': float(iat),
+        'iat': float(iat_avg),
         'iat_per_spin': iat_per_spin,
-        'rhat': rhat,
+        'rhat': rhat_values,
         'acf': acf,
         'n_steps': n_steps,
         'n_spins': n_spins,
@@ -547,18 +547,18 @@ def summarize_diagnostics(
         print(f"Trajectory shape: ({n_steps}, {n_spins})")
         print()
         print("Effective Sample Size (ESS):")
-        print(f"  Average: {ess:.1f}")
+        print(f"  Average: {ess_avg:.1f}")
         print(f"  Range: [{jnp.min(ess_per_spin):.1f}, {jnp.max(ess_per_spin):.1f}]")
         print(f"  Min ESS spin: {jnp.argmin(ess_per_spin)}")
         print()
         print("Integrated Autocorrelation Time (IAT):")
-        print(f"  Average: {iat:.2f}")
+        print(f"  Average: {iat_avg:.2f}")
         print(f"  Range: [{jnp.min(iat_per_spin):.2f}, {jnp.max(iat_per_spin):.2f}]")
         print()
         print("Convergence (Split R-hat):")
-        print(f"  Max R-hat: {jnp.max(rhat):.3f}")
-        print(f"  All R-hat < 1.1: {jnp.all(rhat < 1.1)}")
-        print(f"  All R-hat < 1.05: {jnp.all(rhat < 1.05)}")
+        print(f"  Max R-hat: {jnp.max(rhat_values):.3f}")
+        print(f"  All R-hat < 1.1: {jnp.all(rhat_values < 1.1)}")
+        print(f"  All R-hat < 1.05: {jnp.all(rhat_values < 1.05)}")
         print()
 
     return diagnostics

@@ -19,11 +19,11 @@ from jax_spin.sampling.metropolis import (
     metropolis_ensemble,
 )
 from jax_spin.sampling.diagnostics import (
-    compute_autocorrelation,
-    compute_ess,
-    compute_integrated_autocorr_time,
-    compute_rhat,
-    compute_split_rhat,
+    autocorrelation,
+    ess,
+    integrated_autocorr_time,
+    rhat,
+    split_rhat,
     summarize_diagnostics,
 )
 
@@ -33,10 +33,10 @@ __all__ = [
     "metropolis_chain",
     "metropolis_ensemble",
     "compute_acceptance_rate",
-    "compute_autocorrelation",
-    "compute_ess",
-    "compute_integrated_autocorr_time",
-    "compute_rhat",
-    "compute_split_rhat",
+    "autocorrelation",
+    "ess",
+    "integrated_autocorr_time",
+    "rhat",
+    "split_rhat",
     "summarize_diagnostics",
 ]
