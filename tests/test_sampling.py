@@ -573,24 +573,24 @@ class TestMCMCDiagnostics:
         diagnostics = summarize_diagnostics(trajectory, print_summary=False)
 
         # Check all expected keys are present
-        assert 'ess' in diagnostics
-        assert 'ess_per_spin' in diagnostics
-        assert 'iat' in diagnostics
-        assert 'iat_per_spin' in diagnostics
-        assert 'rhat' in diagnostics
-        assert 'acf' in diagnostics
-        assert 'n_steps' in diagnostics
-        assert 'n_spins' in diagnostics
+        assert "ess" in diagnostics
+        assert "ess_per_spin" in diagnostics
+        assert "iat" in diagnostics
+        assert "iat_per_spin" in diagnostics
+        assert "rhat" in diagnostics
+        assert "acf" in diagnostics
+        assert "n_steps" in diagnostics
+        assert "n_spins" in diagnostics
 
         # Check shapes
         n_steps, n_spins = trajectory.shape
-        assert diagnostics['n_steps'] == n_steps
-        assert diagnostics['n_spins'] == n_spins
-        assert isinstance(diagnostics['ess'], float)
-        assert isinstance(diagnostics['iat'], float)
-        assert diagnostics['ess_per_spin'].shape == (n_spins,)
-        assert diagnostics['iat_per_spin'].shape == (n_spins,)
-        assert diagnostics['rhat'].shape == (n_spins,)
+        assert diagnostics["n_steps"] == n_steps
+        assert diagnostics["n_spins"] == n_spins
+        assert isinstance(diagnostics["ess"], float)
+        assert isinstance(diagnostics["iat"], float)
+        assert diagnostics["ess_per_spin"].shape == (n_spins,)
+        assert diagnostics["iat_per_spin"].shape == (n_spins,)
+        assert diagnostics["rhat"].shape == (n_spins,)
 
     def test_diagnostics_jit_compatibility(self, trajectory):
         """Test that diagnostic functions are JIT-compatible."""

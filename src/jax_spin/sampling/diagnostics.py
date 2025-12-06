@@ -4,15 +4,12 @@ This module provides standard diagnostic tools for analyzing MCMC trajectories,
 including autocorrelation, effective sample size, and convergence diagnostics.
 """
 
-
 import equinox as eqx
 import jax.numpy as jnp
 
 
 def autocorrelation(
-    trajectory: jnp.ndarray,
-    max_lag: int = 100,
-    per_spin: bool = False
+    trajectory: jnp.ndarray, max_lag: int = 100, per_spin: bool = False
 ) -> jnp.ndarray:
     """Compute autocorrelation function of MCMC trajectory.
 
@@ -106,9 +103,7 @@ def autocorrelation(
 
 
 def integrated_autocorr_time(
-    trajectory: jnp.ndarray,
-    max_lag: int = 100,
-    per_spin: bool = False
+    trajectory: jnp.ndarray, max_lag: int = 100, per_spin: bool = False
 ) -> float | jnp.ndarray:
     """Compute integrated autocorrelation time.
 
@@ -176,11 +171,7 @@ def integrated_autocorr_time(
         return jnp.mean(iat)
 
 
-def ess(
-    trajectory: jnp.ndarray,
-    max_lag: int = 100,
-    per_spin: bool = False
-) -> float | jnp.ndarray:
+def ess(trajectory: jnp.ndarray, max_lag: int = 100, per_spin: bool = False) -> float | jnp.ndarray:
     """Compute effective sample size (ESS) from MCMC trajectory.
 
     The effective sample size estimates the number of independent samples
@@ -334,13 +325,11 @@ def rhat(trajectories: jnp.ndarray, split_chains: bool = True) -> jnp.ndarray:
         n_steps, n_spins = trajectories.shape
         half = n_steps // 2
         chain1 = trajectories[:half]
-        chain2 = trajectories[half:2*half]
+        chain2 = trajectories[half : 2 * half]
         trajectories = jnp.stack([chain1, chain2])  # Shape: (2, half, n_spins)
 
     elif trajectories.ndim != 3:
-        raise ValueError(
-            f"trajectories must be 2D or 3D, got shape {trajectories.shape}"
-        )
+        raise ValueError(f"trajectories must be 2D or 3D, got shape {trajectories.shape}")
 
     n_chains, n_steps, n_spins = trajectories.shape
 
@@ -354,9 +343,7 @@ def rhat(trajectories: jnp.ndarray, split_chains: bool = True) -> jnp.ndarray:
     overall_mean = jnp.mean(chain_means, axis=0)
 
     # Between-chain variance: B
-    B = n_steps / (n_chains - 1) * jnp.sum(
-        (chain_means - overall_mean)**2, axis=0
-    )
+    B = n_steps / (n_chains - 1) * jnp.sum((chain_means - overall_mean) ** 2, axis=0)
 
     # Within-chain variance: W
     chain_vars = jnp.var(trajectories, axis=1, ddof=1)  # Shape: (n_chains, n_spins)
@@ -440,9 +427,7 @@ def split_rhat(trajectory: jnp.ndarray, n_splits: int = 2) -> jnp.ndarray:
 
 
 def summarize_diagnostics(
-    trajectory: jnp.ndarray,
-    max_lag: int = 100,
-    print_summary: bool = True
+    trajectory: jnp.ndarray, max_lag: int = 100, print_summary: bool = True
 ) -> dict:
     """Compute and summarize all MCMC diagnostics for a trajectory.
 
@@ -530,14 +515,14 @@ def summarize_diagnostics(
     acf = autocorrelation(trajectory, max_lag=max_lag, per_spin=False)
 
     diagnostics = {
-        'ess': float(ess_avg),
-        'ess_per_spin': ess_per_spin,
-        'iat': float(iat_avg),
-        'iat_per_spin': iat_per_spin,
-        'rhat': rhat_values,
-        'acf': acf,
-        'n_steps': n_steps,
-        'n_spins': n_spins,
+        "ess": float(ess_avg),
+        "ess_per_spin": ess_per_spin,
+        "iat": float(iat_avg),
+        "iat_per_spin": iat_per_spin,
+        "rhat": rhat_values,
+        "acf": acf,
+        "n_steps": n_steps,
+        "n_spins": n_spins,
     }
 
     if print_summary:
