@@ -10,6 +10,7 @@
   - Analytic approximations: Mean Field, TAP, Bethe, Independent Pair, Sessak-Monasson
   - Gradient-based: MCMC-MLE, SNIS variants, Pseudolikelihood
 - **Efficient samplers**: Gibbs (Glauber dynamics), Metropolis-Hastings
+- **MCMC diagnostics**: Autocorrelation, ESS, R-hat convergence, integrated autocorrelation time
 - **Gauge transformations**: Row normalization, symmetrization, and more
 - **RMT denoising**: Marchenko-Pastur filtering for covariance matrices
 - **Full JAX integration**: JIT compilation, GPU acceleration, automatic differentiation
