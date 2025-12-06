@@ -12,12 +12,6 @@ And diagnostic tools for assessing MCMC convergence and mixing:
 - Gelman-Rubin R-hat convergence diagnostic
 """
 
-from jax_spin.sampling.gibbs import gibbs_chain, gibbs_ensemble
-from jax_spin.sampling.metropolis import (
-    compute_acceptance_rate,
-    metropolis_chain,
-    metropolis_ensemble,
-)
 from jax_spin.sampling.diagnostics import (
     autocorrelation,
     ess,
@@ -25,6 +19,12 @@ from jax_spin.sampling.diagnostics import (
     rhat,
     split_rhat,
     summarize_diagnostics,
+)
+from jax_spin.sampling.gibbs import gibbs_chain, gibbs_ensemble
+from jax_spin.sampling.metropolis import (
+    compute_acceptance_rate,
+    metropolis_chain,
+    metropolis_ensemble,
 )
 
 __all__ = [

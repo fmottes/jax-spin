@@ -4,10 +4,9 @@ This module provides standard diagnostic tools for analyzing MCMC trajectories,
 including autocorrelation, effective sample size, and convergence diagnostics.
 """
 
-import jax
-import jax.numpy as jnp
+
 import equinox as eqx
-from typing import Union
+import jax.numpy as jnp
 
 
 def autocorrelation(
@@ -110,7 +109,7 @@ def integrated_autocorr_time(
     trajectory: jnp.ndarray,
     max_lag: int = 100,
     per_spin: bool = False
-) -> Union[float, jnp.ndarray]:
+) -> float | jnp.ndarray:
     """Compute integrated autocorrelation time.
 
     The integrated autocorrelation time (IAT) estimates how many MCMC steps
@@ -181,7 +180,7 @@ def ess(
     trajectory: jnp.ndarray,
     max_lag: int = 100,
     per_spin: bool = False
-) -> Union[float, jnp.ndarray]:
+) -> float | jnp.ndarray:
     """Compute effective sample size (ESS) from MCMC trajectory.
 
     The effective sample size estimates the number of independent samples
