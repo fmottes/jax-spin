@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    env:
+      UV_PYTHON: '3.12'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.12
+
+      - name: Install dependencies
+        run: uv sync --group dev
+
+      - name: Run mypy
+        run: |
+          uv run mypy jax_spin/
+          uv run mypy --warn-unused-ignores tests/typing/
+
+  test:
+    runs-on: ${{ matrix.os }}
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
+      JAX_PLATFORMS: cpu
+      JAX_ENABLE_COMPILATION_CACHE: '0'
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python-version: ['3.12', '3.13', '3.14']
+        shard: [0, 1]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Set up Python ${{ matrix.python-version }}
+        run: uv python install ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: uv sync --group dev
+
+      - name: Run test shard
+        env:
+          TEST_SHARD: ${{ matrix.shard }}
+        shell: bash
+        run: |
+          files=()
+          while IFS= read -r file; do
+            files+=("$file")
+          done < <(find tests -name 'test_*.py' -type f | LC_ALL=C sort)
+          shard=()
+          for ((index=TEST_SHARD; index<${#files[@]}; index+=2)); do
+            shard+=("${files[index]}")
+          done
+          uv run pytest "${shard[@]}" -q -n auto --maxprocesses 4 --dist loadfile

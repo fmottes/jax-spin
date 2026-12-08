@@ -1,0 +1,25 @@
+name: Sync Version Check
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  check-version-sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Sync version
+        run: python scripts/sync_version.py
+
+      - name: Check for changes
+        run: git diff --exit-code -- CITATION.cff jax_spin/_version.py

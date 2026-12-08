@@ -1,0 +1,8 @@
+cff-version: 1.2.0
+title: 'jax-spin: JAX-accelerated inference for spin models'
+message: If you use this software, please cite it.
+type: software
+authors:
+  - given-names: Francesco
+    family-names: Mottes
+version: 0.1.0

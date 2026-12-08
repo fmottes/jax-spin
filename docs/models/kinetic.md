@@ -1,0 +1,50 @@
+# Kinetic Ising Model (`jax_spin.models.kinetic`)
+
+`KineticIsing` models a non-equilibrium discrete-time synchronous Markov chain over spins $`s(t) \in \{-1, +1\}^N`$. At each step, all spins update synchronously and conditionally independently given $s(t)$:
+
+```math
+P\big(s(t+1) \mid s(t)\big) = \prod_{i=1}^N \sigma\!\left(2\,s_i(t+1)\,\Big(h_i + \sum_{j=1}^N J_{ij}\,s_j(t)\Big)\right),
+```
+
+where $\sigma(x) = (1 + e^{-x})^{-1}$.
+
+### Differences from Equilibrium `Ising`
+- **Asymmetric directed couplings:** $J_{ij}$ is the causal influence of spin $j$ at time $t$ on spin $i$ at time $t+1$ ($J_{ij} \neq J_{ji}$ in general).
+- **Nonzero diagonal:** $J_{ii}$ encodes self-coupling / temporal persistence.
+- **`KineticModel(SpinModel)` hierarchy:** Because a kinetic chain defines a normalized transition kernel $P(s' \mid s)$ rather than an equilibrium Boltzmann energy $H(s)$, `KineticIsing` inherits from `KineticModel` (a sibling of `EnergyModel` under the common `SpinModel` root). `KineticModel` is a pure mathematical specification: any custom subclass implementing only `n_spins` and `conditional_logits` automatically inherits `log_transition_prob` and `step`, and works uniformly with `jxs.evolve`, `jxs.log_transition_prob`, `jxs.transition_nll`, `jxs.bits_per_spin`, `jxs.fit` / `KineticMLE`, custom constraints (and `EnforceInvariants`), and `jxs.save` / `jxs.load(..., like=template)`. `KineticIsing` additionally implements the built-in coupling constraint hooks (`ApplyMask`, `ClipCouplings`, `NonnegativeCouplings`, `NormalizeRows`) and zero-template `jxs.load`.
+
+### Constructors & Model Methods
+- `KineticIsing(J, h)` — direct construction from `(N, N)` directed couplings `J` and `(N,)` fields `h`.
+- `KineticIsing.zeros(n_spins, *, dtype=None)` — zero-initialized kinetic model (`dtype=None` uses JAX's active floating default).
+- `KineticIsing.random(n_spins, *, coupling_scale=None, field_scale=0.3, dtype=None, key)` — random directed kinetic model with i.i.d. entries in `J` (including diagonal, default scale $1/\sqrt{N}$) and `h`.
+- `effective_fields(state)` — computes $\theta(s) = J s + h$ (supports shape `(N,)` or `(..., N)`).
+- `conditional_logits(state)` — computes $2\theta(s)$.
+- `log_transition_prob(state_t, state_next)` — exact log transition probability $`-\sum_i \operatorname{softplus}(-s'_i\,\operatorname{logit}_i(s))`$ in nats (scalar for 1D inputs or shape `(...)` for batched inputs).
+- `step(state, *, temperature=1.0, clamp_spins=None, key)` — draws a single exact synchronous next state $s(t+1)$ in `jnp.int8` given $s(t)$ (supports 1D `(N,)` or batched `(..., N)` states, with optional `clamp_spins={idx: -1 | +1}` holding selected spins fixed).
+
+### Rollouts & Likelihood Evaluation via Top-Level Verbs
+- `jxs.evolve(model, n_steps=100, key=key)` rolls out synchronous transitions. It returns `(n_steps + 1, N)` or `(B, n_steps + 1, N)`, including the clamped initial state at index zero. Use `return_trajectory=False` to obtain only the terminal state.
+- `jxs.log_transition_prob(trajectory, model)` returns one conditional log probability per transition in nats, keeping the batch axis when present. `jxs.transition_nll(trajectory, model)` averages the negative values over all transitions. To score explicit pairs, pass the source matrix first and the matching target matrix as `next_states=`.
+
+
+```python
+import jax
+import jax_spin as jxs
+
+k_init, k_sim = jax.random.split(jax.random.PRNGKey(0))
+model = jxs.models.KineticIsing.random(5, key=k_init)
+zero_model = jxs.models.KineticIsing.zeros(5)
+
+traj = jxs.evolve(
+    model, n_steps=2000, return_trajectory=True, key=k_sim
+)  # shape (2001, 5), includes s(0); final state is traj[-1]
+ll = jxs.log_transition_prob(
+    traj, model
+)  # shape (2000,), equivalent to model.log_transition_prob(traj[:-1], traj[1:])
+
+mean_nll = jxs.transition_nll(traj, model)
+pair_nll = jxs.transition_nll(traj[:-1], model, next_states=traj[1:])
+bps = jxs.bits_per_spin(mean_nll, model)
+```
+
+See [`inference/kinetic.md`](../inference/kinetic.md) for exact sampling-free conditional MLE via `jxs.inference.KineticMLE` (`jxs.fit(traj, jxs.inference.KineticMLE())` and `jxs.inference.fit_transitions(states, next_states)`).
