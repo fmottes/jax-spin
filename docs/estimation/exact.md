@@ -9,9 +9,7 @@ For small equilibrium binary systems ($N \le 24$), `jax_spin.estimation` compute
 - **`est.Exact(chunk_size=2**14)`:** Frozen configuration passed as `method` to `jxs.log_partition` (it is the default method).
 - **`jxs.log_partition(model, method=est.Exact(chunk_size=2**14))`:** Returns an `ExactLogZResult` with the scalar `.log_z`, accumulated stably via chunked `logsumexp` (or exact $O(N)$ closed form for `Independent`):
 
-  ```math
-  \log Z = \operatorname{logsumexp}_{s \in \{-1, +1\}^N}\!\big(-H(s)\big).
-  ```
+  $`\displaystyle \log Z = \mathrm{logsumexp}_{s \in \{-1, +1\}^N}\!\big(-H(s)\big).`$
 
 - **`est.moments(model, *, chunk_size=2**14)`:** Returns exact magnetizations $`m_i = \sum_s P(s)\,s_i`$ and second moments $`\chi_{ij} = \sum_s P(s)\,s_i s_j`$ (with diagonal identically `1.0`) via an $O(N^2)$ closed form for `Independent` (any $N$) or a single chunked `lax.scan` pass with online `logaddexp` rescaling ($N \le 24$). For large-$`N`$ models where enumeration is infeasible, see `est.rao_blackwell_moments(model, X, weights=None)` in [the estimation guide](README.md#moments-and-information-measures) (and data-only `jxs.stats.moments(X)` in [`../utilities.md`](../utilities.md)).
 - **`est.entropy(model, *, chunk_size=2**14)`:** Exact Shannon entropy $`H(P) = -\sum_s P(s)\log P(s) = \log Z + \mathbb{E}_P[H(s)]`$ in nats ($O(N)$ closed form for `Independent`; single-pass chunked enumeration for $N \le 24$).

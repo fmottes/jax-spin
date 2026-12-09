@@ -13,7 +13,7 @@ where $J \in \mathbb{R}^{N \times N}$ has zero diagonal and **may be asymmetric*
 Flipping spin $i$ perturbs the local fields $`f_j = (Js)_j`$ of every spin $j$ with $J_{ji} \neq 0$, producing an exact back-action term in the conditional logit:
 
 ```math
-\operatorname{logit}_i(s) = 2\Big(V\big((Js)_i\big) + h_i\Big) + \sum_{j=1}^N s_j\,\Big[V(f_j^+) - V(f_j^-)\Big],
+\mathrm{logit}_i(s) = 2\Big(V\big((Js)_i\big) + h_i\Big) + \sum_{j=1}^N s_j\,\Big[V(f_j^+) - V(f_j^-)\Big],
 ```
 
 where $`f^\pm = Js + (\pm 1 - s_i)\,J_{:, i}`$. During MCMC sweeps, `NonlinearIsing` caches $f = Js$ via `init_sampler_cache` / `conditional_logit_cached` / `update_sampler_cache` so each single-site update runs in $O(N)$ instead of $O(N^2)$.
@@ -29,9 +29,7 @@ All built-in potentials inherit from **`Potential` (`eqx.Module, ABC`)**, which 
 - **`IdentityPotential()`:** Parameter-free linear potential $V(x) = x$.
 - **`PiecewiseLinearPotential(knots, values)`:** Shared piecewise-linear potential anchored at zero:
 
-  ```math
-  V(x) = \operatorname{interp}(x; \text{knots}, \text{values}) - \operatorname{interp}(0; \text{knots}, \text{values}),
-  ```
+  $`\displaystyle V(x) = \mathrm{interp}(x; \text{knots}, \text{values}) - \mathrm{interp}(0; \text{knots}, \text{values}),`$
 
   guaranteeing $V(0) = 0$ with clamped extrapolation outside `[knots[0], knots[-1]]`. Use `PiecewiseLinearPotential.uniform(n_segments, h_max, *, dtype=None)` to create a zero-initialized grid on `[-h_max, h_max]`.
 - **`PerSitePotential(knots, values)`:** Site-indexed anchored piecewise-linear potentials with arrays of shape `(N, n_knots)`. Use `PerSitePotential.uniform(n_spins, n_segments, h_max, *, dtype=None)` to create a zero-initialized per-site grid on `[-h_max, h_max]`.

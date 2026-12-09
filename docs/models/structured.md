@@ -87,7 +87,7 @@ ising_1d = jxs.models.LatticeIsing.grid_1d(
 Thermodynamic bridge between any two models `model_a` ($\beta = 0$) and `model_b` ($\beta = 1$) over the same spin space:
 
 ```math
-H_\beta(s) = (1 - \beta)\,H_a(s) + \beta\,H_b(s), \qquad \operatorname{logit}_\beta(s, i) = (1 - \beta)\,\operatorname{logit}_a(s, i) + \beta\,\operatorname{logit}_b(s, i).
+H_\beta(s) = (1 - \beta)\,H_a(s) + \beta\,H_b(s), \qquad \mathrm{logit}_\beta(s, i) = (1 - \beta)\,\mathrm{logit}_a(s, i) + \beta\,\mathrm{logit}_b(s, i).
 ```
 
 `beta` may be a traced JAX scalar inside `jax.lax.scan`, and `batch_energy`, sampler-cache hooks, and block-Gibbs graph coloring (when either endpoint is an `Independent` model) forward cleanly—powering `jxs.log_partition(..., est.AIS(...))` and `jxs.sample(..., smp.ParallelTempering(...))` without recompilation across temperatures. Also supports zero-template `jxs.save` / `jxs.load` when both endpoint models are built-in types.

@@ -3,7 +3,7 @@
 Pseudolikelihood (Besag 1975) replaces the intractable joint partition function with the product of exact single-site conditionals, giving a sampling-free objective over any `EnergyModel`:
 
 ```math
-\mathcal{L}_{\text{PL}}(\theta) = -\frac{1}{M} \sum_{n=1}^M \sum_{i=1}^N \log P_\theta\!\big(s_i^{(n)} \mid s_{-i}^{(n)}\big) = \frac{1}{M} \sum_{n=1}^M \sum_{i=1}^N \operatorname{softplus}\!\Big(-s_i^{(n)}\,\operatorname{logit}_i\big(s^{(n)}\big)\Big).
+\mathcal{L}_{\text{PL}}(\theta) = -\frac{1}{M} \sum_{n=1}^M \sum_{i=1}^N \log P_\theta\!\big(s_i^{(n)} \mid s_{-i}^{(n)}\big) = \frac{1}{M} \sum_{n=1}^M \sum_{i=1}^N \mathrm{softplus}\!\Big(-s_i^{(n)}\,\mathrm{logit}_i\big(s^{(n)}\big)\Big).
 ```
 
 For `Ising`, $`\mathcal{L}_{\text{PL}}`$ is jointly convex in $(J, h)$ and statistically consistent as $M \to \infty$.
@@ -34,12 +34,10 @@ Calling `jxs.fit(X, inf.Pseudolikelihood(), init_model=..., key=...)` works on `
   - **`LBFGS(max_steps=200, tol=1e-6, memory_size=10, max_linesearch_steps=20)`:** Optax L-BFGS with strong-Wolfe zoom line search in joint mode (and Armijo backtracking in decoupled mode); fast superlinear convergence on smooth (`penalty.l1 == 0`, no box constraints) full-batch problems.
   - **`FISTA(max_steps=500, tol=1e-6, init_step_size=1.0)`:** Backtracking proximal gradient (Beck & Teboulle 2009) with O'Donoghue–Candès (2015) adaptive restart and elementwise soft-thresholding
 
-    ```math
-    \operatorname{prox}_{\eta \lambda_1}(x) = \operatorname{sign}(x)\,\max(|x| - \eta \lambda_1, 0),
-    ```
+    $`\displaystyle \mathrm{prox}_{\eta \lambda_1}(x) = \mathrm{sign}(x)\,\max(|x| - \eta \lambda_1, 0),`$
 
     producing **exact `+0.0` $\ell_1$ sparsity**. Joint FISTA is fused into a chunked `jax.lax.scan` with no per-step host–device synchronization.
-  - **`Optax(optimizer, max_steps=1000, batch_size=None, tol=None, patience=5)`** (or **`Optax.adam(learning_rate=1e-3, *, max_steps=1000, batch_size=None, tol=None, patience=5)`**): First-order Optax optimization with optional `batch_size` minibatching (joint mode only), uniform `patience` early stopping when `tol` is set, and an unbiased zero-at-zero $\ell_1$ subgradient ($\operatorname{sign}(0) = 0$) when `penalty.l1 > 0`.
+  - **`Optax(optimizer, max_steps=1000, batch_size=None, tol=None, patience=5)`** (or **`Optax.adam(learning_rate=1e-3, *, max_steps=1000, batch_size=None, tol=None, patience=5)`**): First-order Optax optimization with optional `batch_size` minibatching (joint mode only), uniform `patience` early stopping when `tol` is set, and an unbiased zero-at-zero $\ell_1$ subgradient ($\mathrm{sign}(0) = 0$) when `penalty.l1 > 0`.
 
 `key` is optional (`key=None`) and only required when minibatching (`solver` is `Optax` with `batch_size < n_samples`).
 
@@ -97,7 +95,7 @@ res_adam = jxs.fit(
 Following Aurell & Ekeberg (2012), the pairwise Ising pseudolikelihood separates into $N$ independent convex logistic regression subproblems—one per spin $i$ solving for $(J_{i, -i}, h_i)$:
 
 ```math
-\min_{J_{i,-i},\, h_i}\; \frac{1}{M} \sum_{n=1}^M \operatorname{softplus}\!\left(-2 s_i^{(n)}\Big(h_i + \sum_{j \neq i} J_{ij} s_j^{(n)}\Big)\right) + \lambda_1 \|J_{i,-i}\|_1 + \frac{1}{2}\lambda_2 \|J_{i,-i}\|_2^2.
+\min_{J_{i,-i},\, h_i}\; \frac{1}{M} \sum_{n=1}^M \mathrm{softplus}\!\left(-2 s_i^{(n)}\Big(h_i + \sum_{j \neq i} J_{ij} s_j^{(n)}\Big)\right) + \lambda_1 \|J_{i,-i}\|_1 + \frac{1}{2}\lambda_2 \|J_{i,-i}\|_2^2.
 ```
 
 `DecoupledPseudolikelihood` solves the $N$ sites in chunked `jax.vmap` batches (`chunk_size`, defaulting to all $N$ sites at once) using `LBFGS` (smooth / $\ell_2$), `FISTA` (auto-selected when `penalty.l1 > 0` and `solver=None`), or full-batch `Optax` (`batch_size=None`, honoring `patience` when `tol` is set), then symmetrizes $J \leftarrow \frac{1}{2}(W + W^T)$. Fields $h_i$ remain unpenalized unless `penalty.penalize_fields=True`.

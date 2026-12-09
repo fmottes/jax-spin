@@ -13,9 +13,9 @@ with symmetric, zero-diagonal coupling matrix $J \in \mathbb{R}^{N \times N}$ ($
 ### Derived Quantities
 - Energy: `model.energy(state)` for a single `(N,)` state and vectorized `model.batch_energy(states)` for `(M, N)` batches.
 - Local field: $`h_i^{\text{loc}}(s) = h_i + (Js)_i`$ via `model.local_field(state, idx)`.
-- Conditional logit: $`\operatorname{logit}_i(s) = 2\big(h_i + (Js)_i\big)`$ in $O(N)$ per site (`model.conditional_logit(state, idx)`, `model.conditional_logits(state)`).
-- Single-flip energy change: $`\Delta H_i(s) = s_i\,\operatorname{logit}_i(s) = 2 s_i\big(h_i + (Js)_i\big)`$ via the inherited `EnergyModel.energy_diff(state, idx)` method.
-- Negative log-pseudolikelihood: $`\sum_{i=1}^N \operatorname{softplus}\big(-s_i\,\operatorname{logit}_i(s)\big)`$ via `model.neg_log_pseudolikelihood(state)`.
+- Conditional logit: $`\mathrm{logit}_i(s) = 2\big(h_i + (Js)_i\big)`$ in $O(N)$ per site (`model.conditional_logit(state, idx)`, `model.conditional_logits(state)`).
+- Single-flip energy change: $`\Delta H_i(s) = s_i\,\mathrm{logit}_i(s) = 2 s_i\big(h_i + (Js)_i\big)`$ via the inherited `EnergyModel.energy_diff(state, idx)` method.
+- Negative log-pseudolikelihood: $`\sum_{i=1}^N \mathrm{softplus}\big(-s_i\,\mathrm{logit}_i(s)\big)`$ via `model.neg_log_pseudolikelihood(state)`.
 
 `Ising(J, h)` coerces inputs via `jnp.asarray` and validates symmetry and zero diagonal on concrete arrays. Convenience constructors and helpers include:
 - `Ising.zeros(n_spins, *, dtype=None)` — zero-initialized model (`dtype=None` uses JAX's active floating default: `float64` when `jax_enable_x64`, else `float32`).
@@ -45,11 +45,11 @@ logits = model.conditional_logits(s)
 Factorized model with zero couplings, exact normalization, exact i.i.d. sampling, and single-color parallel block Gibbs:
 
 ```math
-H(s) = -h^T s, \qquad Z = \prod_{i=1}^N 2\cosh(h_i), \qquad \log Z = \sum_{i=1}^N \operatorname{logaddexp}(h_i, -h_i),
+H(s) = -h^T s, \qquad Z = \prod_{i=1}^N 2\cosh(h_i), \qquad \log Z = \sum_{i=1}^N \mathrm{logaddexp}(h_i, -h_i),
 ```
 
 ```math
-\log P(s) = \sum_{i=1}^N \Big(s_i h_i - \operatorname{logaddexp}(h_i, -h_i)\Big).
+\log P(s) = \sum_{i=1}^N \Big(s_i h_i - \mathrm{logaddexp}(h_i, -h_i)\Big).
 ```
 
 `Independent` serves as the default base distribution for `est.AIS` and `smp.ParallelTempering`, and as the default noise distribution for `inf.NCE`. It provides `energy(state)`, vectorized `batch_energy(states)`, `local_field(state, idx)`, `conditional_logit(state, idx)`, `conditional_logits(state)`, exact i.i.d. `sample(n_samples, *, key)` (returning `jnp.int8` states of shape `(n_samples, N)`), `exact_log_partition()`, and `log_prob(state)`. `jxs.log_partition`, `jxs.log_prob`, `jxs.nll`, `est.moments`, `est.entropy`, and `est.kl_divergence` dispatch directly to exact $O(N)$ closed forms for any $N$.

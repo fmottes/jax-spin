@@ -9,7 +9,7 @@ P\big(s(t+1) \mid s(t)\big) = \prod_{i=1}^N \sigma\!\left(2\,s_i(t+1)\,\Big(h_i 
 Consequently, exact conditional maximum likelihood estimation is **sampling-free**, **convex**, and decouples with zero approximation into $N$ independent regularized logistic regression problems—one per row $(J_{i,:}, h_i)$:
 
 ```math
-\min_{J_{i,:},\, h_i}\; \frac{1}{T - 1} \sum_{t=0}^{T-2} \operatorname{softplus}\!\left(-2 s_i(t+1)\Big(h_i + \sum_{j=1}^N J_{ij}\,s_j(t)\Big)\right) + \lambda_1 \|J_{i,:}\|_1 + \frac{1}{2}\lambda_2 \|J_{i,:}\|_2^2,
+\min_{J_{i,:},\, h_i}\; \frac{1}{T - 1} \sum_{t=0}^{T-2} \mathrm{softplus}\!\left(-2 s_i(t+1)\Big(h_i + \sum_{j=1}^N J_{ij}\,s_j(t)\Big)\right) + \lambda_1 \|J_{i,:}\|_1 + \frac{1}{2}\lambda_2 \|J_{i,:}\|_2^2,
 ```
 
 where a single `(T, N)` trajectory contributes $M = T - 1$ transition pairs (and batched 3D trajectories or explicit `(states, next_states)` pairs average over all $M$ transition pairs).

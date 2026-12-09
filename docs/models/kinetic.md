@@ -19,7 +19,7 @@ where $\sigma(x) = (1 + e^{-x})^{-1}$.
 - `KineticIsing.random(n_spins, *, coupling_scale=None, field_scale=0.3, dtype=None, key)` — random directed kinetic model with i.i.d. entries in `J` (including diagonal, default scale $1/\sqrt{N}$) and `h`.
 - `effective_fields(state)` — computes $\theta(s) = J s + h$ (supports shape `(N,)` or `(..., N)`).
 - `conditional_logits(state)` — computes $2\theta(s)$.
-- `log_transition_prob(state_t, state_next)` — exact log transition probability $`-\sum_i \operatorname{softplus}(-s'_i\,\operatorname{logit}_i(s))`$ in nats (scalar for 1D inputs or shape `(...)` for batched inputs).
+- `log_transition_prob(state_t, state_next)` — exact log transition probability $`-\sum_i \mathrm{softplus}(-s'_i\,\mathrm{logit}_i(s))`$ in nats (scalar for 1D inputs or shape `(...)` for batched inputs).
 - `step(state, *, temperature=1.0, clamp_spins=None, key)` — draws a single exact synchronous next state $s(t+1)$ in `jnp.int8` given $s(t)$ (supports 1D `(N,)` or batched `(..., N)` states, with optional `clamp_spins={idx: -1 | +1}` holding selected spins fixed).
 
 ### Rollouts & Likelihood Evaluation via Top-Level Verbs

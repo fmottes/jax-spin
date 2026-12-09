@@ -17,7 +17,7 @@ Starting from exact base samples $s_0^{(c)} \sim p_0$, each chain $c = 1, \dots,
 giving the log-partition estimate
 
 ```math
-\log \hat{Z} = \log Z_0 + \operatorname{logsumexp}_{c=1}^C(\log w_c) - \log C.
+\log \hat{Z} = \log Z_0 + \mathrm{logsumexp}_{c=1}^C(\log w_c) - \log C.
 ```
 
 ---
@@ -43,9 +43,7 @@ When a custom `betas` sequence is supplied, it is validated and normalized to a 
 `jxs.log_partition(model, est.AIS(...), key=key)` returns `AISResult(log_z, log_weights, ess, log_z_std)` (which satisfies `est.HasLogZ`, so it can be passed directly as `log_z=...` to `jxs.nll` and `jxs.log_prob`):
 - **`ess`:** Absolute effective sample size in $[1, C]$,
 
-  ```math
-  \text{ESS} = \frac{1}{\sum_{c=1}^C \bar{w}_c^2} = \exp\!\big(-\operatorname{logsumexp}(2 \log \bar{w})\big), \qquad \bar{w}_c = \operatorname{softmax}(\log w)_c.
-  ```
+  $`\displaystyle \text{ESS} = \frac{1}{\sum_{c=1}^C \bar{w}_c^2} = \exp\!\big(-\mathrm{logsumexp}(2 \log \bar{w})\big), \qquad \bar{w}_c = \mathrm{softmax}(\log w)_c.`$
 
 - **`log_z_std`:** Memory-bounded chunked bootstrap standard deviation computed from 1000 resamples of `log_weights`.
 - **Jensen's inequality bias:** Each chain gives an unbiased estimator of the partition ratio, $\mathbb{E}[w_c] = Z / Z_0$, so $\mathbb{E}[\hat{Z}] = Z$. Because $\log$ is concave, Jensen's inequality gives $\mathbb{E}[\log \hat{Z}] \le \log Z$: AIS tends to **underestimate** $\log Z$ (and thus make AIS-estimated NLL optimistically low) when `ess` is small. Increase `n_betas`, `n_sweeps_per_beta`, or `n_chains`—or pass a data-adapted base `Independent.from_data(X_train)`—to raise `ess`.

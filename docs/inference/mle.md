@@ -49,10 +49,10 @@ res_moments = jxs.inference.fit_moments(
 `MLE` maximizes the regularized log-likelihood for **any differentiable `EnergyModel` subclass** (including `Ising`, `SparseIsing`, `LowRankSparseIsing`, `LatticeIsing`, `NonlinearIsing`, and `Independent`) via persistent-chain Gibbs sampling (PCD-style) or Contrastive Divergence (`persistent=False`):
 
 ```math
-\nabla_\theta \mathcal{L}_{\text{reg}}(\theta) = \mathbb{E}_{\text{data}}[\nabla_\theta H_\theta(s)] - \mathbb{E}_{\text{model}}[\nabla_\theta H_\theta(s)] + \lambda_1 \operatorname{sign}(\theta) + \lambda_2 \theta,
+\nabla_\theta \mathcal{L}_{\text{reg}}(\theta) = \mathbb{E}_{\text{data}}[\nabla_\theta H_\theta(s)] - \mathbb{E}_{\text{model}}[\nabla_\theta H_\theta(s)] + \lambda_1 \mathrm{sign}(\theta) + \lambda_2 \theta,
 ```
 
-computed with `eqx.filter_grad` (using the unbiased zero-at-zero $\ell_1$ subgradient $\operatorname{sign}(0) = 0$), `filter_spec` (`jxs.models.default_filter_spec` automatically freezes declared `frozen_fields` such as potential knots), optional `solver.batch_size` minibatching, and composable post-update `constraint` projections from `jxs.constraints` (see [`../utilities.md`](../utilities.md)). Passing `reweight=SNIS(...)` switches seamlessly from standard MCMC-MLE to Self-Normalized Importance Sampling MLE (SNIS-MLE).
+computed with `eqx.filter_grad` (using the unbiased zero-at-zero $\ell_1$ subgradient $\mathrm{sign}(0) = 0$), `filter_spec` (`jxs.models.default_filter_spec` automatically freezes declared `frozen_fields` such as potential knots), optional `solver.batch_size` minibatching, and composable post-update `constraint` projections from `jxs.constraints` (see [`../utilities.md`](../utilities.md)). Passing `reweight=SNIS(...)` switches seamlessly from standard MCMC-MLE to Self-Normalized Importance Sampling MLE (SNIS-MLE).
 
 ```python
 inf.MLE(
@@ -79,9 +79,7 @@ The `sampler` must be a `smp.Gibbs` spec with `sampler.temperature == 1.0` (and 
 For full-batch fits with default `filter_spec=None` (`solver.batch_size is None` or `== len(X)`), `MLE` automatically takes specialized closed-form sufficient-statistics fast paths that precompute empirical moments once (keeping integer `X` compact) and avoid re-scanning `X` during optimization:
 - **Dense `Ising`:** Precomputes `(m_data, corr_data)` and uses
 
-  ```math
-  \frac{\partial \log L}{\partial J_{ij}} = \frac{1}{2}\big(\langle s_i s_j \rangle_{\text{data}} - \langle s_i s_j \rangle_{\text{model}}\big), \qquad \frac{\partial \log L}{\partial h_i} = \langle s_i \rangle_{\text{data}} - \langle s_i \rangle_{\text{model}},
-  ```
+  $`\displaystyle \frac{\partial \log L}{\partial J_{ij}} = \frac{1}{2}\big(\langle s_i s_j \rangle_{\text{data}} - \langle s_i s_j \rangle_{\text{model}}\big), \qquad \frac{\partial \log L}{\partial h_i} = \langle s_i \rangle_{\text{data}} - \langle s_i \rangle_{\text{model}},`$
 
   with shared-schedule multi-chain Gibbs sweeps across `n_chains`.
 - **Sparse `SparseIsing`:** Precomputes `(m_data, edge_corr_data)` of shapes `(N,)` and `(N, k)` in microbatches over `X` (never materializing `(M, N, k)`), uses exact colored/blocked Gibbs (`sampler.update="auto"`), microbatches SNIS energy evaluations, and supports Rao–Blackwellized sparse model moments.
@@ -97,7 +95,7 @@ Both fast paths use sweep-calibrated MCMC defaults (`burn_in=10`, `thinning=1`, 
 On both the dense `Ising` and sparse `SparseIsing` fast paths, Rao–Blackwellization (`jxs.estimation.rao_blackwell_moments` for dense—see [moments and information measures](../estimation/README.md#moments-and-information-measures); microbatched sparse equivalent for `SparseIsing`) replaces raw spins with their exact conditional expectations from `model.conditional_logits`:
 
 ```math
-\hat{m}_i = \left\langle \tanh\!\left(\frac{\operatorname{logit}_i(s)}{2}\right) \right\rangle, \qquad \widehat{\langle s_i s_j \rangle} = \frac{1}{2}\left(\left\langle s_j \tanh\!\left(\frac{\operatorname{logit}_i(s)}{2}\right)\right\rangle + \left\langle s_i \tanh\!\left(\frac{\operatorname{logit}_j(s)}{2}\right)\right\rangle\right)
+\hat{m}_i = \left\langle \tanh\!\left(\frac{\mathrm{logit}_i(s)}{2}\right) \right\rangle, \qquad \widehat{\langle s_i s_j \rangle} = \frac{1}{2}\left(\left\langle s_j \tanh\!\left(\frac{\mathrm{logit}_i(s)}{2}\right)\right\rangle + \left\langle s_i \tanh\!\left(\frac{\mathrm{logit}_j(s)}{2}\right)\right\rangle\right)
 ```
 
 for $i \neq j$, with diagonal fixed to $1.0$. This reduces gradient variance at negligible extra cost; pass `rao_blackwell=False` to use raw sample moments. On the model-generic autodiff path (other `EnergyModel` subclasses, custom `filter_spec`, or minibatched data), `rao_blackwell` is ignored.

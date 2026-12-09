@@ -9,7 +9,7 @@ Noise-Contrastive Estimation (Gutmann & Hyvärinen 2010) trains any binary `Ener
 Introducing a learnable scalar log-normalizer $c \approx \log Z_\theta$ and noise-to-data ratio $\nu > 0$, `NCE` minimizes
 
 ```math
-\mathcal{L}_{\text{NCE}}(\theta, c) = \mathbb{E}_{s \sim p_{\text{data}}}\!\big[\operatorname{softplus}(-\Delta(s))\big] + \nu\,\mathbb{E}_{s \sim p_{\text{noise}}}\!\big[\operatorname{softplus}(\Delta(s))\big] + \lambda_1 \|\theta\|_1 + \frac{1}{2}\lambda_2 \|\theta\|_2^2,
+\mathcal{L}_{\text{NCE}}(\theta, c) = \mathbb{E}_{s \sim p_{\text{data}}}\!\big[\mathrm{softplus}(-\Delta(s))\big] + \nu\,\mathbb{E}_{s \sim p_{\text{noise}}}\!\big[\mathrm{softplus}(\Delta(s))\big] + \lambda_1 \|\theta\|_1 + \frac{1}{2}\lambda_2 \|\theta\|_2^2,
 ```
 
 where the classifier log-odds are
@@ -40,7 +40,7 @@ inf.NCE(
 ```
 
 - Call `jxs.fit(X, inf.NCE(), init_model=..., key=key)`. When `init_model=None`, it defaults to `Ising.zeros(N)`, avoiding classifier saturation at step 0.
-- **`log_z` initialization:** $c$ is initialized via an importance-sampling estimate $\operatorname{logsumexp}(-H_{\theta_0}(s_k) - \log p_{\text{noise}}(s_k)) - \log M_{\text{noise}}$ after projecting `model` onto invariants and `constraint`.
+- **`log_z` initialization:** $c$ is initialized via an importance-sampling estimate $\mathrm{logsumexp}(-H_{\theta_0}(s_k) - \log p_{\text{noise}}(s_k)) - \log M_{\text{noise}}$ after projecting `model` onto invariants and `constraint`.
 - **Return value:** `NCEResult[ModelT]` (subclass of `FitResult[ModelT]` with `model`, `history`, `metric="penalized_nce_loss"`, `converged`, `n_steps`, and learned `log_z`). Because `NCEResult` satisfies `est.HasLogZ`, it can be passed directly to `jxs.nll(X, res.model, log_z=res)` and `jxs.log_prob(X, res.model, log_z=res)`.
 - **Options:** Supports `filter_spec`, composable `constraint` projections from `jxs.constraints` (see [`../utilities.md`](../utilities.md)), `penalty`, `solver` (`Optax` with optional `batch_size`, `tol`, and uniform `patience` early stopping), `noise_batch_size` (defaulting to the data batch size), and `resample_noise=True` (fresh noise each step; making custom `noise` an `eqx.Module` preserves the fused `jax.lax.scan` fast path).
 

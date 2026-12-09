@@ -14,7 +14,7 @@
 All models in `jax_spin.models` inherit from `SpinModel` (`jax_spin.models.base`), which defines the shared spin-model contract (`n_spins`, `conditional_logits(state)`, `unpenalized_fields = ("h",)`, `symmetric_couplings = False`, `project_invariants()`, and `project_gradient(grad)`):
 
 - **`EnergyModel(SpinModel)`** — equilibrium energy-based models defining $P(s) = Z^{-1}\exp(-H(s))$: `Ising`, `Independent`, `SparseIsing`, `LowRankSparseIsing`, `LatticeIsing`, `NonlinearIsing`, `Interpolated`.
-- **`KineticModel(SpinModel)`** — pure mathematical specification for discrete-time synchronous Markov chains defining $`P(s' \mid s) = \prod_i \sigma(s'_i\,\operatorname{logit}_i(s))`$: `KineticIsing` (and any user-defined `KineticModel` subclass). Exposes `log_transition_prob(state_t, state_next)` and `step(state, *, temperature=1.0, clamp_spins=None, key)`; trajectory rollouts, likelihoods, and inference use `jxs.evolve`, `jxs.log_transition_prob`, `jxs.transition_nll`, and `jxs.fit` / `KineticMLE`.
+- **`KineticModel(SpinModel)`** — pure mathematical specification for discrete-time synchronous Markov chains defining $`P(s' \mid s) = \prod_i \sigma(s'_i\,\mathrm{logit}_i(s))`$: `KineticIsing` (and any user-defined `KineticModel` subclass). Exposes `log_transition_prob(state_t, state_next)` and `step(state, *, temperature=1.0, clamp_spins=None, key)`; trajectory rollouts, likelihoods, and inference use `jxs.evolve`, `jxs.log_transition_prob`, `jxs.transition_nll`, and `jxs.fit` / `KineticMLE`.
 
 ### The `EnergyModel` Conditional-Logit Protocol
 
@@ -26,7 +26,7 @@ The base class derives batch and conditional calculations from `energy` and supp
 - `batch_energy(states) -> (M,)` — defaults to `eqx.filter_vmap(self.energy)(states)`; overridden with fast vectorized implementations on `Ising`, `Independent`, `SparseIsing`, `LowRankSparseIsing`, `LatticeIsing`, and `Interpolated`
 - `conditional_logit(state, idx) -> scalar`
 - `conditional_logits(state) -> (N,)`
-- `energy_diff(state, idx) -> scalar` — exact single-flip energy change $`s_i\,\operatorname{logit}_i(s)`$
+- `energy_diff(state, idx) -> scalar` — exact single-flip energy change $`s_i\,\mathrm{logit}_i(s)`$
 - `neg_log_pseudolikelihood(state) -> scalar`
 - `project_invariants() -> Self` and `project_gradient(grad) -> Self`
 - `exact_log_partition() -> scalar | None` returns a differentiable exact normalizer when available.
@@ -47,17 +47,17 @@ Models can opt into incremental sampling by implementing the internal sampler ca
 The single-site conditional log-odds are defined as
 
 ```math
-\operatorname{logit}_i(s) \equiv \log P(s_i = +1 \mid s_{-i}) - \log P(s_i = -1 \mid s_{-i}) = H(s^{i \leftarrow -1}) - H(s^{i \leftarrow +1}),
+\mathrm{logit}_i(s) \equiv \log P(s_i = +1 \mid s_{-i}) - \log P(s_i = -1 \mid s_{-i}) = H(s^{i \leftarrow -1}) - H(s^{i \leftarrow +1}),
 ```
 
 where $s^{i \leftarrow \pm 1}$ replaces spin $i$ with $\pm 1$ while keeping $s_{-i}$ fixed. For any binary EBM this immediately yields:
 
 ```math
-P(s_i = +1 \mid s_{-i}) = \sigma\!\big(\operatorname{logit}_i(s)\big), \qquad \mathbb{E}[s_i \mid s_{-i}] = \tanh\!\left(\frac{\operatorname{logit}_i(s)}{2}\right),
+P(s_i = +1 \mid s_{-i}) = \sigma\!\big(\mathrm{logit}_i(s)\big), \qquad \mathbb{E}[s_i \mid s_{-i}] = \tanh\!\left(\frac{\mathrm{logit}_i(s)}{2}\right),
 ```
 
 ```math
-\Delta H_i(s) \equiv H(s^{\text{flip } i}) - H(s) = s_i\,\operatorname{logit}_i(s),
+\Delta H_i(s) \equiv H(s^{\text{flip } i}) - H(s) = s_i\,\mathrm{logit}_i(s),
 ```
 
 where $\sigma(x) = (1 + e^{-x})^{-1}$. Because `jax_spin.sampling` (`jxs.sample`, `smp.advance_chain`), `jax_spin.inference` (`Pseudolikelihood`, `ExactMLE`, `MLE`, `NCE`), and `jax_spin.estimation` (`jxs.log_partition`, `jxs.log_prob`, `jxs.nll`, `est.moments`, `est.rao_blackwell_moments`) all program against this protocol, any custom `EnergyModel` works seamlessly across the library.
