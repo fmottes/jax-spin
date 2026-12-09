@@ -63,7 +63,7 @@ Use `jxs.sample` to collect equilibrium draws, `jxs.sampling.advance_chain` to r
 Binary configurations use $s_i \in \lbrace -1, +1 \rbrace$ with $P(s) = Z^{-1} \exp(-H(s))$. For `Ising`,
 
 ```math
-H(s) = -\frac{1}{2} s^\top J s - h^\top s, \qquad J = J^\top, \quad \operatorname{diag}(J) = 0.
+H(s) = -\frac{1}{2} s^\top J s - h^\top s, \qquad J = J^\top, \quad \mathrm{diag}(J) = 0.
 ```
 
 - **Stateless & uniform:** Estimators, samplers, and $\log Z$ methods are frozen dataclasses; every estimator returns a `FitResult` (or `NCEResult`), and `Penalty` leaves external fields `h` unpenalized by default.
