@@ -8,7 +8,7 @@ Guidance for coding agents working in `jax-spin`.
 
 - `jax_spin/` — library source:
   - `__init__.py` — top-level verbs (`fit`, `sample`, `evolve`, `log_partition`, `log_prob`, `nll`, `log_transition_prob`, `transition_nll`, `bits_per_spin`, `save`, `load`) and submodule exports
-  - `models/` — `base.py` (`SpinModel`, `EnergyModel`, `KineticModel`), `_dense.py`, `_sparse.py`, `_tree.py`, `_sampler.py`, `_coloring.py`, `_validation.py`, `ising.py`, `sparse.py`, `low_rank.py`, `lattice.py`, `nonlinear.py`, `associative.py`, `independent.py`, `interpolated.py`, `kinetic.py`, `potentials.py`
+  - `models/` — `base.py` (`SpinModel`, `EnergyModel`, `KineticModel`), `_dense.py`, `_sparse.py`, `_tree.py`, `_sampler.py`, `_coloring.py`, `_validation.py`, `ising.py`, `sparse.py`, `sparse_kinetic.py` (`DirectedSparseCouplings`, `SparseKineticIsing`), `low_rank.py` (`LowRankSparseIsing`, `LowRankSparseKineticIsing`), `lattice.py`, `nonlinear.py`, `associative.py`, `independent.py`, `interpolated.py`, `kinetic.py` (`KineticIsing`, `NonlinearKineticIsing`), `potentials.py`
   - `inference/` — `_results.py`, `_solvers.py`, `_joint_solver.py`, `_site_regression.py`, `_mle_kernels.py`, `_utils.py`, `solvers.py`, `analytic.py`, `associative.py`, `independent.py`, `exact.py`, `pseudolikelihood.py`, `mle.py`, `nce.py`, `kinetic.py`, `dispatch.py`
   - `sampling/` — `specs.py`, `api.py`, `_mcmc.py`, `_utils.py`, `_coloring.py`, `gibbs.py`, `metropolis.py`, `tempering.py`, `kinetic.py`, `diagnostics.py`
   - `estimation/` — `api.py`, `exact.py`, `ais.py`, `thermodynamic.py`, `_protocols.py`, `_utils.py`

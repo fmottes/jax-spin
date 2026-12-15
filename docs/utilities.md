@@ -59,7 +59,7 @@ res = jxs.inference.fit_moments(
 | `grid_lattice_edges` | `grid_lattice_edges(height, width, *, radius=1, periodic=True)` | Canonical `int32` undirected edge list `(E, 2)` ($u < v$) up to Euclidean distance shell `radius` in $O(Nk)$ memory (matching `LatticeIsing.grid_2d`). |
 | `grid_lattice_mask` | `grid_lattice_mask(height, width, *, radius=1, periodic=True)` | Symmetric boolean mask `(N, N)` with zero diagonal matching `grid_lattice_edges`. |
 | `grid_knn_edges` | `grid_knn_edges(height, width, k, *, periodic=True)` | Canonical `int32` undirected $k$-NN edge list `(E, 2)` constructed in $O(Nk)$ memory without allocating a dense `(N, N)` distance matrix. |
-| `grid_knn_mask` | `grid_knn_mask(height, width, k, *, periodic=True, symmetrize=True)` | Boolean `(N, N)` $k$-NN adjacency mask (undirected union by default; pass `symmetrize=False` for a directed out-degree-$`k`$ mask for `NonlinearIsing` or `KineticIsing`). |
+| `grid_knn_mask` | `grid_knn_mask(height, width, k, *, periodic=True, symmetrize=True)` | Boolean `(N, N)` $k$-NN adjacency mask (undirected union by default; pass `symmetrize=False` for a directed mask with $k$ entries per row). |
 | `edges_to_mask` | `edges_to_mask(n_spins, edges, *, symmetric=True)` | Converts an `(E, 2)` integer edge list into a boolean `(N, N)` mask (`mask \| mask.T` when `symmetric=True`). |
 | `mask_to_edges` | `mask_to_edges(mask, *, symmetric=True)` | Converts a square boolean `(N, N)` mask into sorted `int32` `(E, 2)` edges (validates symmetry and zero diagonal when `symmetric=True`; returns all directed `(u, v)` pairs when `symmetric=False`). |
 
@@ -87,14 +87,16 @@ mask_roundtrip = jxs.graphs.edges_to_mask(36, edges_from_mask)
 
 ## 3. Training Constraints (`jxs.constraints`)
 
+For [structured kinetic models](models/kinetic.md#structured-kinetic-models), specify incoming edges directly with `SparseKineticIsing.from_edges`. Each pair `(i, j)` selects the influence of spin `j` on spin `i`. `LowRankSparseKineticIsing` supports invariant projection on its optional sparse residual. Dense masking, clipping and row normalization do not apply to its factorized matrix.
+
 A constraint is a JIT-compatible callable that accepts a model and returns the same concrete model type. Built-in constraints are stateless Equinox modules. Pass a supported `constraint=` to `Pseudolikelihood`, `ExactMLE`, `MLE`, `NCE`, or `KineticMLE` to project parameters after each update. `DecoupledPseudolikelihood` supports symmetric `ApplyMask` constraints.
 
 | Constraint | Signature | Behavior |
 | --- | --- | --- |
-| `ApplyMask` | `ApplyMask(mask)` | Zeros coupling entries outside a square boolean `mask` on dense-coupling models (`Ising`, `NonlinearIsing`, `KineticIsing`). Validates symmetry for symmetric-coupling models (`Ising`) and allows asymmetric masks for `NonlinearIsing` and `KineticIsing`. **Also recognized natively by `DecoupledPseudolikelihood` and `KineticMLE` fast paths.** |
-| `ClipCouplings` | `ClipCouplings(min_val=None, max_val=None)` | Clips coupling parameters to `[min_val, max_val]` on models supporting coupling bounds (`Ising`, `NonlinearIsing`, `KineticIsing`, `SparseIsing`, `LatticeIsing`) while preserving model invariants (such as zero diagonals and sparse padding slots). |
+| `ApplyMask` | `ApplyMask(mask)` | Zeros coupling entries outside a square boolean `mask` on dense-coupling models (`Ising`, `NonlinearIsing`, `KineticIsing`, `NonlinearKineticIsing`). Only `Ising` requires a symmetric mask. The decoupled solvers recognize this constraint for `Ising` and `KineticIsing`. |
+| `ClipCouplings` | `ClipCouplings(min_val=None, max_val=None)` | Clips coupling parameters to `[min_val, max_val]` on models supporting coupling bounds (`Ising`, `NonlinearIsing`, `KineticIsing`, `NonlinearKineticIsing`, `SparseIsing`, `SparseKineticIsing`, `LatticeIsing`) while preserving model invariants (such as zero diagonals and sparse padding slots). |
 | `NonnegativeCouplings` | `NonnegativeCouplings()` | Ferromagnetic projection enforcing couplings $\ge 0$. |
-| `NormalizeRows` | `NormalizeRows(eps=1e-12)` | Idempotent unit-$`\ell_2`$ row normalization for asymmetric coupling matrices (`NonlinearIsing`, `KineticIsing`). Rejected on symmetric-coupling models. Rows with norm $\le \text{eps}$ are left unchanged. |
+| `NormalizeRows` | `NormalizeRows(eps=1e-12)` | Idempotent unit-$`\ell_2`$ row normalization for asymmetric coupling matrices (`NonlinearIsing`, `KineticIsing`, `NonlinearKineticIsing`, `SparseKineticIsing`). Rejected on symmetric-coupling models. Rows with norm $\le \text{eps}$ are left unchanged. |
 | `EnforceInvariants` | `EnforceInvariants()` | Restores structural invariants via `model.project_invariants()`. |
 | `Compose` | `Compose(*constraints)` | Applies projections sequentially from left to right. |
 
@@ -134,8 +136,8 @@ est_kin_fast = jxs.inference.KineticMLE(
 - **No silent suffixing:** Any filename or extension (e.g. `"model.jxs"`, `"checkpoint.zip"`) is used verbatim.
 - **Atomic writes:** Saving to a filesystem path writes to a temporary file in the target directory and commits via `os.replace`, preventing partially written checkpoints.
 - **Stream support:** Both `jxs.save` and `jxs.load` accept binary file-like objects (`io.BytesIO`, open binary handles) in addition to `str` / `os.PathLike`.
-- **Built-in models reload directly:** `Ising`, `Independent`, `SparseCouplings`, `SparseIsing`, `LowRankSparseIsing`, `LatticeIsing`, `KineticIsing`, `Interpolated`, `NonlinearIsing` with built-in potentials (`IdentityPotential`, `PiecewiseLinearPotential`, `PerSitePotential`), and `DenseAssociativeMemory` with built-in interactions (`PolynomialInteraction`, `LogSumExpInteraction`) declare schemas internally and reload via `jxs.load(path)` with no extra arguments.
-- **Custom models, potentials & interactions:** Any custom `SpinModel` subclass, `NonlinearIsing` with an arbitrary callable / Equinox module potential, or `DenseAssociativeMemory` with an arbitrary callable / Equinox module interaction is saved as a `custom_pytree` and reloaded by passing a structural template via `jxs.load(path, like=template)` (which verifies module/qualname, leaf count, and leaf shapes).
+- **Built-in models reload directly:** `Ising`, `Independent`, `SparseCouplings`, `SparseIsing`, `LowRankSparseIsing`, `LatticeIsing`, `KineticIsing`, `DirectedSparseCouplings`, `SparseKineticIsing`, `LowRankSparseKineticIsing`, `Interpolated`, `NonlinearIsing` and `NonlinearKineticIsing` with built-in potentials (`IdentityPotential`, `PiecewiseLinearPotential`, `PerSitePotential`), and `DenseAssociativeMemory` with built-in interactions (`PolynomialInteraction`, `LogSumExpInteraction`) declare schemas internally and reload via `jxs.load(path)` with no extra arguments.
+- **Custom models, potentials & interactions:** Any custom `SpinModel` subclass, `NonlinearIsing` or `NonlinearKineticIsing` with an arbitrary callable / Equinox module potential, or `DenseAssociativeMemory` with an arbitrary callable / Equinox module interaction is saved as a `custom_pytree` and reloaded by passing a structural template via `jxs.load(path, like=template)` (which verifies module/qualname, leaf count, and leaf shapes).
 - **Save models, not results:** Pass `result.model` (not `FitResult` or `NCEResult`) to `jxs.save`.
 
 ```python

@@ -48,3 +48,41 @@ bps = jxs.bits_per_spin(mean_nll, model)
 ```
 
 See [`inference/kinetic.md`](../inference/kinetic.md) for exact sampling-free conditional MLE via `jxs.inference.KineticMLE` (`jxs.fit(traj, jxs.inference.KineticMLE())` and `jxs.inference.fit_transitions(states, next_states)`).
+
+### Structured kinetic models
+
+All three models accept states of shape `(..., N)` and support the same rollout, scoring, fitting and serialization APIs as `KineticIsing`. Pass the model as `init_model` to select its representation for inference.
+
+```python
+import jax
+import jax.numpy as jnp
+import jax_spin as jxs
+
+edges = jnp.array([[0, 0], [0, 2], [1, 0], [2, 1]])
+truth = jxs.SparseKineticIsing.random_from_edges(3, edges, key=jax.random.key(0))
+X = jxs.evolve(truth, 500, key=jax.random.key(1))
+
+sparse = jxs.SparseKineticIsing.from_edges(3, edges)
+low_rank = jxs.LowRankSparseKineticIsing.random(3, rank=1, key=jax.random.key(2))
+nonlinear = jxs.NonlinearKineticIsing.zeros(3, potential=jnp.tanh)
+
+for model in (sparse, low_rank, nonlinear):
+    result = jxs.fit(X, jxs.KineticMLE(), init_model=model)
+    print(type(result.model).__name__, result.final_data_loss)
+```
+
+#### Sparse directed couplings
+
+Each edge `(i, j)` selects `J[i, j]`, so spin `j` influences spin `i` at the next step. Self-loops and reciprocal pairs are allowed. Supply an optional vector `edge_weights` in edge order and a field vector `h` to `from_edges`. Omitted weights and fields start at zero. All listed edges remain trainable.
+
+`SparseKineticIsing.from_dense(J, h, mask=mask)` uses a boolean mask to specify the topology. Omitting the mask selects the nonzero entries of `J`. Use `model.to_dense()` to recover a `KineticIsing`. For large networks, construct from edges directly. The padded incoming lists take $O(N k_{\max})$ space, where $k_{\max}$ is the largest in-degree. A single high-degree hub can increase memory use substantially.
+
+#### Low-rank couplings with optional sparse residuals
+
+`LowRankSparseKineticIsing(U, V, h, sparse=None)` uses $J = UV^\top + S$ with two independent factors of shape `(N, rank)`. Evaluate fields in $O(Nr)$ time for rank $r$ plus the cost of applying the optional residual. Only `to_dense()` explicitly builds the full matrix. Use `random` for inference since setting both factors to zero makes both gradients vanish.
+
+To fit a low-rank background alongside selected directed edges, pass `sparse=sparse.couplings` from the example above or construct `jxs.models.DirectedSparseCouplings.from_edges(n_spins, edges)` directly.
+
+#### Nonlinear fields
+
+`NonlinearKineticIsing(J, h, potential)` uses logits $2[V(Js) + h]$. The callable receives one vector of length $N$ per state and must return a vector of the same shape. `IdentityPotential()` recovers the linear model, including its diagonal. The [built-in potentials](nonlinear.md) support template-free loading. For a custom callable such as `jnp.tanh`, use `jxs.load(path, like=model)`.

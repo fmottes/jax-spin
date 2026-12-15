@@ -18,6 +18,13 @@ Unlike equilibrium pseudolikelihood, **no symmetrization** is applied and diagon
 
 ---
 
+## Structured models
+
+Choose a [structured kinetic model](../models/kinetic.md#structured-kinetic-models) with `init_model` in either fitting API.
+
+- `SparseKineticIsing` fits each target using its incoming edges. With default filters and constraints, each objective evaluation costs $O(M N k_{\max})$ for $M$ transitions. The default chunk size targets about 32 MiB for the gathered features alone. Set `chunk_size` explicitly to control the number of simultaneous regressions. Define the topology when constructing the model. Clipping, nonnegativity and row normalization use joint fitting.
+- `LowRankSparseKineticIsing` and `NonlinearKineticIsing` use joint optimization of the exact transition likelihood. The objective can be nonconvex. Penalties apply to trainable parameters, including the factors and any trainable potential values. Fields remain unpenalized by default. Use `filter_spec` to freeze selected parameters.
+
 ## `KineticMLE` Estimator
 
 ```python

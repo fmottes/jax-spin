@@ -6,7 +6,7 @@
 - **[`nonlinear.md`](nonlinear.md)** — `NonlinearIsing`, anchored scalar potentials (`Potential`, `IdentityPotential`, `PiecewiseLinearPotential`, `PerSitePotential`), `jax_spin.constraints`, and `jax_spin.graphs`
 - **[`associative.md`](associative.md)** — `DenseAssociativeMemory` (`ModernHopfield`) and overlap interactions (`Interaction`, `PolynomialInteraction`, `LogSumExpInteraction`)
 - **[`structured.md`](structured.md)** — `SparseCouplings`, `SparseIsing`, `LowRankSparseIsing`, `LatticeIsing`, and `Interpolated`
-- **[`kinetic.md`](kinetic.md)** — Non-equilibrium synchronous `KineticIsing`
+- **[`kinetic.md`](kinetic.md)** — Dense, sparse, low-rank and nonlinear synchronous kinetic models
 
 ---
 
@@ -15,7 +15,7 @@
 All models in `jax_spin.models` inherit from `SpinModel` (`jax_spin.models.base`), which defines the shared spin-model contract (`n_spins`, `conditional_logits(state)`, `unpenalized_fields = ("h",)`, `symmetric_couplings = False`, `project_invariants()`, and `project_gradient(grad)`):
 
 - **`EnergyModel(SpinModel)`** — equilibrium energy-based models defining $P(s) = Z^{-1}\exp(-H(s))$: `Ising`, `Independent`, `SparseIsing`, `LowRankSparseIsing`, `LatticeIsing`, `NonlinearIsing`, `DenseAssociativeMemory` (`ModernHopfield`), `Interpolated`.
-- **`KineticModel(SpinModel)`** — pure mathematical specification for discrete-time synchronous Markov chains defining $`P(s' \mid s) = \prod_i \sigma(s'_i\,\mathrm{logit}_i(s))`$: `KineticIsing` (and any user-defined `KineticModel` subclass). Exposes `log_transition_prob(state_t, state_next)` and `step(state, *, temperature=1.0, clamp_spins=None, key)`; trajectory rollouts, likelihoods, and inference use `jxs.evolve`, `jxs.log_transition_prob`, `jxs.transition_nll`, and `jxs.fit` / `KineticMLE`.
+- **`KineticModel(SpinModel)`** — pure mathematical specification for discrete-time synchronous Markov chains defining $`P(s' \mid s) = \prod_i \sigma(s'_i\,\mathrm{logit}_i(s))`$: `KineticIsing`, `SparseKineticIsing`, `LowRankSparseKineticIsing`, `NonlinearKineticIsing` (and any user-defined `KineticModel` subclass). Exposes `log_transition_prob(state_t, state_next)` and `step(state, *, temperature=1.0, clamp_spins=None, key)`; trajectory rollouts, likelihoods, and inference use `jxs.evolve`, `jxs.log_transition_prob`, `jxs.transition_nll`, and `jxs.fit` / `KineticMLE`.
 
 ### The `EnergyModel` Conditional-Logit Protocol
 
@@ -93,7 +93,7 @@ class UniformFieldModel(jxs.models.EnergyModel):
 
 All models persist via declarative I/O schemas to a self-contained, pickle-free ZIP archive (UTF-8 JSON metadata + `.npy` array payloads) using `jxs.save(path, model, *, compressed=False)` and `jxs.load(path, *, like=None)`. Filesystem writes are atomic (via a temporary file and `os.replace`), and `path` also accepts binary file-like streams (`IO[bytes]`, e.g. `io.BytesIO`):
 
-- **Built-in models:** `Ising`, `Independent`, `SparseIsing`, `SparseCouplings`, `LowRankSparseIsing`, `LatticeIsing`, `KineticIsing`, `Interpolated`, `NonlinearIsing` with built-in potentials (`IdentityPotential`, `PiecewiseLinearPotential`, `PerSitePotential`), and `DenseAssociativeMemory` with built-in interactions (`PolynomialInteraction`, `LogSumExpInteraction`) reconstruct automatically with `jxs.load(path)` (no template required).
+- **Built-in models:** `Ising`, `Independent`, `SparseIsing`, `SparseCouplings`, `LowRankSparseIsing`, `LatticeIsing`, `KineticIsing`, `SparseKineticIsing`, `LowRankSparseKineticIsing`, `Interpolated`, `NonlinearKineticIsing` and `NonlinearIsing` with built-in potentials (`IdentityPotential`, `PiecewiseLinearPotential`, `PerSitePotential`), and `DenseAssociativeMemory` with built-in interactions (`PolynomialInteraction`, `LogSumExpInteraction`) reconstruct automatically with `jxs.load(path)` (no template required).
 - **Custom models, potentials & interactions:** User-defined `SpinModel` (`EnergyModel` / `KineticModel`) subclasses, `NonlinearIsing` instances with arbitrary callable or Equinox module potentials, and `DenseAssociativeMemory` instances with arbitrary callable or Equinox module interactions save their array leaves and reload cleanly via `jxs.load(path, like=template)`.
 
 ```python

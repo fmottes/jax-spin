@@ -17,9 +17,9 @@ from jax_spin.models.base import EnergyModel, KineticModel, SpinModel
 from jax_spin.models.independent import Independent
 from jax_spin.models.interpolated import Interpolated
 from jax_spin.models.ising import Ising
-from jax_spin.models.kinetic import KineticIsing
+from jax_spin.models.kinetic import KineticIsing, NonlinearKineticIsing
 from jax_spin.models.lattice import LatticeIsing
-from jax_spin.models.low_rank import LowRankSparseIsing
+from jax_spin.models.low_rank import LowRankSparseIsing, LowRankSparseKineticIsing
 from jax_spin.models.nonlinear import NonlinearIsing
 from jax_spin.models.potentials import (
     IdentityPotential,
@@ -28,9 +28,11 @@ from jax_spin.models.potentials import (
     Potential,
 )
 from jax_spin.models.sparse import SparseCouplings, SparseIsing
+from jax_spin.models.sparse_kinetic import DirectedSparseCouplings, SparseKineticIsing
 
 __all__ = [
     'DenseAssociativeMemory',
+    'DirectedSparseCouplings',
     'EnergyModel',
     'IdentityPotential',
     'Independent',
@@ -42,14 +44,17 @@ __all__ = [
     'LatticeIsing',
     'LogSumExpInteraction',
     'LowRankSparseIsing',
+    'LowRankSparseKineticIsing',
     'ModernHopfield',
     'NonlinearIsing',
+    'NonlinearKineticIsing',
     'PerSitePotential',
     'PiecewiseLinearPotential',
     'PolynomialInteraction',
     'Potential',
     'SparseCouplings',
     'SparseIsing',
+    'SparseKineticIsing',
     'SpinModel',
     'count_parameters',
     'default_filter_spec',

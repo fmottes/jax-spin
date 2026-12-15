@@ -180,3 +180,13 @@ class PerSitePotential(Potential):
         return (
             f'PerSitePotential(n_spins={self.n_spins}, n_knots={self.knots.shape[1]})'
         )
+
+
+def _validate_potential(potential: object, n_spins: int) -> None:
+    if not callable(potential):
+        raise TypeError('potential must be callable')
+    if isinstance(potential, PerSitePotential) and potential.n_spins != n_spins:
+        raise ValueError(
+            f'PerSitePotential has {potential.n_spins} spins, '
+            f'expected {n_spins} to match J/h'
+        )

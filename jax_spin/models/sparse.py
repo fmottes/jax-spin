@@ -12,13 +12,15 @@ from jax.typing import DTypeLike
 from jax_spin._io_registry import register_io_schema
 from jax_spin.models._coloring import Coloring, color_sparse_graph, pack_colors
 from jax_spin.models._sparse import (
+    _SPARSE_BATCH_TARGET_BYTES,
     _build_neighbor_list_from_edges,
-    _resolve_np_float_dtype,
+    _sparse_fields,
     _sparse_from_adjacency_mask,
     _sparse_from_dense_arrays,
     _sparse_matvec,
     _sparse_site_field,
     _sparse_to_dense_matrix,
+    _sparse_weight_dtype,
     _symmetrize_sparse_weights,
     _validate_h,
     _validate_sparse_arrays,
@@ -31,8 +33,6 @@ from jax_spin.models._validation import (
 )
 from jax_spin.models.base import EnergyModel
 from jax_spin.models.ising import Ising
-
-_SPARSE_BATCH_TARGET_BYTES = 32 * 1024 * 1024
 
 
 @register_io_schema(
@@ -130,24 +130,8 @@ class SparseCouplings(eqx.Module):
         dtype: DTypeLike | None = None,
     ) -> Self:
         """Construct sparse couplings directly from an undirected ``(E, 2)`` edge list."""
-        n_spins = validate_positive_int(n_spins, 'n_spins')
-        edges_np = np.asarray(edges)
-        ew_np = None if edge_weights is None else np.asarray(edge_weights)
-        if ew_np is not None and (
-            jnp.issubdtype(ew_np.dtype, jnp.bool_)
-            or jnp.issubdtype(ew_np.dtype, jnp.complexfloating)
-        ):
-            raise ValueError(
-                f'edge_weights must have real numeric dtype, got {ew_np.dtype}'
-            )
-        if dtype is not None:
-            weight_dtype = resolve_float_dtype(dtype)
-        elif ew_np is not None and jnp.issubdtype(ew_np.dtype, jnp.floating):
-            weight_dtype = _resolve_np_float_dtype(ew_np.dtype)
-        else:
-            weight_dtype = resolve_float_dtype(None)
         neighbors, weights, slot_mask, rev_slot = _build_neighbor_list_from_edges(
-            n_spins, edges_np, ew_np, weight_dtype
+            n_spins, edges, edge_weights, dtype
         )
         return cls(
             neighbors=neighbors, weights=weights, mask=slot_mask, rev_slot=rev_slot
@@ -320,52 +304,7 @@ class SparseIsing(EnergyModel):
                 f'J and h dimensions incompatible: J has shape {J_arr.shape}, h has shape {h_arr.shape}'
             )
         couplings = SparseCouplings.from_dense(J_arr, mask=mask)
-        if jnp.issubdtype(h_arr.dtype, jnp.bool_) or jnp.issubdtype(
-            h_arr.dtype, jnp.complexfloating
-        ):
-            raise ValueError(f'h must have real numeric dtype, got {h_arr.dtype}')
-        if not jnp.issubdtype(h_arr.dtype, jnp.floating):
-            h_arr = h_arr.astype(couplings.weights.dtype)
-        return cls(couplings=couplings, h=h_arr)
-
-    @classmethod
-    def _prepare_h_and_dtype(
-        cls,
-        h: jnp.ndarray | None,
-        has_weights: bool,
-        dtype: DTypeLike | None,
-    ) -> tuple[jnp.ndarray | None, jnp.dtype | None, DTypeLike | None]:
-        h_arr = None if h is None else jnp.asarray(h)
-        if h_arr is not None and (
-            jnp.issubdtype(h_arr.dtype, jnp.bool_)
-            or jnp.issubdtype(h_arr.dtype, jnp.complexfloating)
-        ):
-            raise ValueError(f'h must have real numeric dtype, got {h_arr.dtype}')
-        explicit_dtype = None if dtype is None else resolve_float_dtype(dtype)
-        inferred_dtype: DTypeLike | None = explicit_dtype
-        if (
-            inferred_dtype is None
-            and not has_weights
-            and h_arr is not None
-            and jnp.issubdtype(h_arr.dtype, jnp.floating)
-        ):
-            inferred_dtype = h_arr.dtype
-        return h_arr, explicit_dtype, inferred_dtype
-
-    @classmethod
-    def _finalize_h(
-        cls,
-        couplings: SparseCouplings,
-        h_arr: jnp.ndarray | None,
-        explicit_dtype: jnp.dtype | None,
-    ) -> jnp.ndarray:
-        if h_arr is None:
-            return jnp.zeros((couplings.n_spins,), dtype=couplings.weights.dtype)
-        if explicit_dtype is not None:
-            return h_arr.astype(explicit_dtype)
-        if not jnp.issubdtype(h_arr.dtype, jnp.floating):
-            return h_arr.astype(couplings.weights.dtype)
-        return h_arr
+        return cls(couplings=couplings, h=_sparse_fields(couplings.weights, h_arr))
 
     @classmethod
     def from_adjacency_mask(
@@ -377,15 +316,13 @@ class SparseIsing(EnergyModel):
         dtype: DTypeLike | None = None,
     ) -> Self:
         """Construct a sparse model from a symmetric zero-diagonal boolean adjacency mask."""
-        h_arr, explicit_dtype, inferred_dtype = cls._prepare_h_and_dtype(
-            h, weights is not None, dtype
-        )
+        inferred_dtype = _sparse_weight_dtype(h, weights is not None, dtype)
         couplings = SparseCouplings.from_adjacency_mask(
             mask, weights, dtype=inferred_dtype
         )
         return cls(
             couplings=couplings,
-            h=cls._finalize_h(couplings, h_arr, explicit_dtype),
+            h=_sparse_fields(couplings.weights, h, dtype),
         )
 
     @classmethod
@@ -399,15 +336,13 @@ class SparseIsing(EnergyModel):
         dtype: DTypeLike | None = None,
     ) -> Self:
         """Construct a sparse model directly from an undirected edge list without an ``(N, N)`` matrix."""
-        h_arr, explicit_dtype, inferred_dtype = cls._prepare_h_and_dtype(
-            h, edge_weights is not None, dtype
-        )
+        inferred_dtype = _sparse_weight_dtype(h, edge_weights is not None, dtype)
         couplings = SparseCouplings.from_edges(
             n_spins, edges, edge_weights, dtype=inferred_dtype
         )
         return cls(
             couplings=couplings,
-            h=cls._finalize_h(couplings, h_arr, explicit_dtype),
+            h=_sparse_fields(couplings.weights, h, dtype),
         )
 
     @classmethod

@@ -165,7 +165,11 @@ class KineticModel(SpinModel, ABC):
                 f'got {state_t_arr.shape} and {state_next_arr.shape}'
             )
         logits = self.conditional_logits(state_t_arr)
-        return -jnp.sum(jax.nn.softplus(-state_next_arr * logits), axis=-1)
+        # A sum over many spins can overflow even when every logit is finite.
+        dtype = jnp.result_type(logits, state_next_arr, jnp.float32)
+        return -jnp.sum(
+            jax.nn.softplus(-state_next_arr * logits.astype(dtype)), axis=-1
+        )
 
     def step(
         self,

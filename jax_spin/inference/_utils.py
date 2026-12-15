@@ -100,10 +100,13 @@ def _l1_sum_bwd(x: jnp.ndarray, g: jnp.ndarray) -> tuple[jnp.ndarray]:
 l1_sum_zero_subgrad.defvjp(_l1_sum_fwd, _l1_sum_bwd)
 
 
-def _penalized_leaves(tree: Any, penalty_spec: Any) -> list[jnp.ndarray]:
+def _penalized_leaves(
+    tree: Any, penalty_spec: Any, dtype: jnp.dtype
+) -> list[jnp.ndarray]:
+    """Widen before squaring or summing to avoid overflow even for zero penalties."""
     penalized, _ = eqx.partition(tree, penalty_spec)
     return [
-        leaf
+        leaf.astype(jnp.result_type(leaf, dtype))
         for leaf in jax.tree_util.tree_leaves(penalized)
         if eqx.is_inexact_array(leaf)
     ]
@@ -116,7 +119,8 @@ def l2_penalty_term(
     dtype: jnp.dtype,
 ) -> jnp.ndarray:
     """Compute ``0.5 * l2_reg * ||theta_pen||_2^2`` over penalized inexact array leaves."""
-    leaves = _penalized_leaves(tree, penalty_spec)
+    dtype = jnp.result_type(dtype, jnp.float32)
+    leaves = _penalized_leaves(tree, penalty_spec, dtype)
     if not leaves:
         return jnp.asarray(0.0, dtype=dtype)
     l2_term = sum(
@@ -134,7 +138,8 @@ def l1_l2_penalty_term(
     dtype: jnp.dtype,
 ) -> jnp.ndarray:
     """Compute ``l1_reg * ||theta_pen||_1 + 0.5 * l2_reg * ||theta_pen||_2^2`` with zero subgrad at 0."""
-    leaves = _penalized_leaves(tree, penalty_spec)
+    dtype = jnp.result_type(dtype, jnp.float32)
+    leaves = _penalized_leaves(tree, penalty_spec, dtype)
     if not leaves:
         return jnp.asarray(0.0, dtype=dtype)
     l1_term = sum(

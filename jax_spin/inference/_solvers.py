@@ -19,14 +19,7 @@ def tree_inexact_leaves(tree: Any) -> list[jnp.ndarray]:
 
 def tree_l2_norm(tree: Any) -> jnp.ndarray:
     """Compute the Euclidean (L2) norm across all array leaves of a PyTree."""
-    leaves = tree_inexact_leaves(tree)
-    if not leaves:
-        return jnp.asarray(0.0)
-    sq_sum = sum(
-        (jnp.sum(leaf**2) for leaf in leaves),
-        start=jnp.asarray(0.0, dtype=leaves[0].dtype),
-    )
-    return jnp.sqrt(sq_sum)
+    return jnp.sqrt(tree_dot(tree, tree))
 
 
 def tree_l1_norm(tree: Any) -> jnp.ndarray:
@@ -34,9 +27,10 @@ def tree_l1_norm(tree: Any) -> jnp.ndarray:
     leaves = tree_inexact_leaves(tree)
     if not leaves:
         return jnp.asarray(0.0)
+    dtype = jnp.result_type(jnp.float32, *(leaf.dtype for leaf in leaves))
     return sum(
-        (jnp.sum(jnp.abs(leaf)) for leaf in leaves),
-        start=jnp.asarray(0.0, dtype=leaves[0].dtype),
+        (jnp.sum(jnp.abs(leaf), dtype=dtype) for leaf in leaves),
+        start=jnp.asarray(0.0, dtype=dtype),
     )
 
 
@@ -89,8 +83,12 @@ def tree_sub[PyTreeT](a: PyTreeT, b: PyTreeT) -> PyTreeT:
 
 def soft_threshold(x: jnp.ndarray, threshold: jnp.ndarray | float) -> jnp.ndarray:
     """Elementwise soft-thresholding producing exact ``+0.0`` when ``|x| <= threshold``."""
-    thr = jnp.asarray(threshold, dtype=x.dtype)
-    return jnp.where(jnp.abs(x) > thr, x - jnp.sign(x) * thr, jnp.zeros_like(x))
+    dtype = jnp.result_type(x, jnp.float32)
+    thr = jnp.asarray(threshold, dtype=dtype)
+    value = x.astype(dtype)
+    return jnp.where(jnp.abs(value) > thr, value - jnp.sign(value) * thr, 0).astype(
+        x.dtype
+    )
 
 
 def tree_soft_threshold[PyTreeT](

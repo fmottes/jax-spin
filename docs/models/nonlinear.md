@@ -22,6 +22,10 @@ Convenience constructors include `NonlinearIsing.zeros(n_spins, potential, *, dt
 
 ---
 
+## `NonlinearKineticIsing` (`jax_spin.models.kinetic`)
+
+The [kinetic model](kinetic.md#nonlinear-fields) uses the same potentials with one-step logits $2[V(Js) + h]$. It permits self-couplings. With `IdentityPotential()` its predictions match `KineticIsing`. Use `KineticMLE` for joint fitting.
+
 ## Anchored Scalar Potentials (`jax_spin.models.potentials`)
 
 All built-in potentials inherit from **`Potential` (`eqx.Module, ABC`)**, which defines `__call__(self, x: jnp.ndarray) -> jnp.ndarray`:
@@ -65,12 +69,12 @@ See [`utilities.md`](../utilities.md) for full details on `jax_spin.graphs`.
 
 ## Training Constraints (`jax_spin.constraints`) & Parameter Filters (`jax_spin.models`)
 
-Composable post-update projections that return the same concrete model type for `Pseudolikelihood`, `ExactMLE`, `MLE`, `NCE`, and `KineticMLE`:
-- **`EnforceInvariants()`:** Delegates to `model.project_invariants()`, projecting `Ising` (symmetric, zero-diagonal), `NonlinearIsing` (zero-diagonal), `SparseIsing`, and `LowRankSparseIsing` onto their structural invariants.
-- **`ApplyMask(mask)`:** Zeros entries of `model.J` outside boolean `mask`. Symmetric models (`Ising`) require a symmetric `mask`; asymmetric models (`NonlinearIsing`, `KineticIsing`) allow asymmetric masks. Also recognized natively by the fast decoupled paths of `DecoupledPseudolikelihood(constraint=ApplyMask(mask))` and `KineticMLE(constraint=ApplyMask(mask))`.
-- **`ClipCouplings(min_val=None, max_val=None)` / `NonnegativeCouplings()`:** Clips coupling parameters to `[min_val, max_val]` (or `>= 0` for ferromagnetic constraints) on `Ising`, `NonlinearIsing`, `KineticIsing`, `SparseIsing`, and `LatticeIsing`, preserving zero-diagonal and sparse padding invariants.
-- **`NormalizeRows(eps=1e-12)`:** Idempotent projection of nonzero rows of `model.J` to unit $\ell_2$ norm on asymmetric dense-`J` models (`NonlinearIsing`, `KineticIsing`), removing scale degeneracy between couplings and a learned potential $V$. Symmetric models (`Ising`, `SparseIsing`, `LatticeIsing`, `LowRankSparseIsing`) raise `TypeError`.
-- **`Compose(*constraints)`:** Applies constraints sequentially left-to-right.
+The [constraint reference](../utilities.md) covers the full model list. For nonlinear and kinetic models, the following rules apply.
+
+- `EnforceInvariants()` restores the zero diagonal of `NonlinearIsing` and clears padded slots in `SparseKineticIsing` and the optional residual of `LowRankSparseKineticIsing`.
+- `ApplyMask(mask)` accepts asymmetric masks for `NonlinearIsing`, `KineticIsing` and `NonlinearKineticIsing`. Specify sparse topology at construction time.
+- `ClipCouplings`, `NonnegativeCouplings` and `NormalizeRows` support those three dense models and `SparseKineticIsing`. Row normalization uses only active edges and leaves rows with norm at or below `eps` unchanged.
+- `Compose(*constraints)` applies constraints from left to right.
 
 PyTree parameter filters live in **`jax_spin.models`**:
 - **`jxs.models.default_filter_spec(model)`:** Selects trainable inexact array leaves while excluding `frozen_fields` (e.g., potential `knots`, sparse graph index arrays).

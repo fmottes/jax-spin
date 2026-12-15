@@ -32,6 +32,7 @@ from jax_spin.inference._solvers import (
 from jax_spin.inference._utils import l1_sum_zero_subgrad
 from jax_spin.inference.solvers import FISTA, LBFGS, Optax, Penalty, Solver
 
+SiteData = tuple[jnp.ndarray, jnp.ndarray, jnp.ndarray | None]
 SolverKind = Literal['lbfgs', 'fista', 'optax']
 
 
@@ -61,6 +62,7 @@ def _solve_site_regression_chunk(
     l2_h: jnp.ndarray,
     tol_val: jnp.ndarray,
     *,
+    neighbors_chunk: jnp.ndarray | None = None,
     max_steps: int,
     solver_kind: SolverKind,
     use_tol: bool,
@@ -78,16 +80,23 @@ def _solve_site_regression_chunk(
     """
     tol_arg: jnp.ndarray | None = tol_val if use_tol else None
     w0_chunk = jnp.where(mask_chunk, w_init_chunk, jnp.zeros_like(w_init_chunk))
-    batch_data = (y_chunk, mask_chunk)
+    # Gather once per chunk, outside the optimization loop. Dense sites share X_in.
+    features = (
+        None if neighbors_chunk is None else X_in[:, neighbors_chunk].swapaxes(0, 1)
+    )
+    batch_data = (y_chunk, mask_chunk, features)
+    loss_dtype = jnp.result_type(X_in, jnp.float32)
 
     def smooth_loss(
         params: tuple[jnp.ndarray, jnp.ndarray],
-        data: tuple[jnp.ndarray, jnp.ndarray],
+        data: SiteData,
     ) -> jnp.ndarray:
         w, h = params
-        y_i, mask_i = data
+        y_i, mask_i, X_i = data
         w_eff = jnp.where(mask_i, w, jnp.zeros_like(w))
-        fields = X_in @ w_eff + h
+        # Promote before squaring, including when the penalty coefficient is zero.
+        w_eff, h = w_eff.astype(loss_dtype), h.astype(loss_dtype)
+        fields = (X_in if X_i is None else X_i) @ w_eff + h
         reg = 0.5 * l2_reg * jnp.sum(w_eff * w_eff) + 0.5 * l2_h * (h * h)
         return jnp.mean(jax.nn.softplus(-2.0 * y_i * fields)) + reg
 
@@ -95,10 +104,10 @@ def _solve_site_regression_chunk(
 
         def project_site(
             params: tuple[jnp.ndarray, jnp.ndarray],
-            data: tuple[jnp.ndarray, jnp.ndarray],
+            data: SiteData,
         ) -> tuple[jnp.ndarray, jnp.ndarray]:
             w, h = params
-            _, mask_i = data
+            _, mask_i, _ = data
             return jnp.where(mask_i, w, jnp.zeros_like(w)), h
 
         (w_opt, h_opt), site_losses, site_conv, n_used = (
@@ -126,20 +135,22 @@ def _solve_site_regression_chunk(
 
         def nonsmooth_loss(
             params: tuple[jnp.ndarray, jnp.ndarray],
-            data: tuple[jnp.ndarray, jnp.ndarray],
+            data: SiteData,
         ) -> jnp.ndarray:
             w, h = params
-            _, mask_i = data
+            _, mask_i, _ = data
             w_eff = jnp.where(mask_i, w, jnp.zeros_like(w))
-            return l1_reg * jnp.sum(jnp.abs(w_eff)) + l1_h * jnp.abs(h)
+            return l1_reg * jnp.sum(jnp.abs(w_eff), dtype=loss_dtype) + l1_h * jnp.abs(
+                h
+            )
 
         def prox_site(
             params: tuple[jnp.ndarray, jnp.ndarray],
             step_size: jnp.ndarray,
-            data: tuple[jnp.ndarray, jnp.ndarray],
+            data: SiteData,
         ) -> tuple[jnp.ndarray, jnp.ndarray]:
             w, h = params
-            _, mask_i = data
+            _, mask_i, _ = data
             w_new = soft_threshold(w, step_size * l1_reg)
             w_new = jnp.where(mask_i, w_new, jnp.zeros_like(w_new))
             h_new = soft_threshold(h, step_size * l1_h)
@@ -169,20 +180,15 @@ def _solve_site_regression_chunk(
 
     def optax_loss(
         params: tuple[jnp.ndarray, jnp.ndarray],
-        data: tuple[jnp.ndarray, jnp.ndarray],
+        data: SiteData,
     ) -> jnp.ndarray:
         w, h = params
-        y_i, mask_i = data
-        w_eff = jnp.where(mask_i, w, jnp.zeros_like(w))
-        fields = X_in @ w_eff + h
-        nll = jnp.mean(jax.nn.softplus(-2.0 * y_i * fields))
-        reg = (
-            l1_reg * l1_sum_zero_subgrad(w_eff)
-            + 0.5 * l2_reg * jnp.sum(w_eff * w_eff)
+        w_eff = jnp.where(data[1], w, jnp.zeros_like(w))
+        return (
+            smooth_loss(params, data)
+            + l1_reg * l1_sum_zero_subgrad(w_eff.astype(loss_dtype))
             + l1_h * l1_sum_zero_subgrad(h)
-            + 0.5 * l2_h * (h * h)
         )
-        return nll + reg
 
     (w_opt, h_opt), site_losses, site_conv, n_used = solve_optax_batched_with_status(
         (w0_chunk, h_init_chunk),
@@ -213,6 +219,7 @@ def solve_site_regressions(
     solver: Solver,
     chunk_size: int | None,
     mask: jnp.ndarray | None = None,
+    neighbors: jnp.ndarray | None = None,
     exclude_self: bool = False,
     verbose: bool = False,
     desc: str = 'SiteRegression',
@@ -220,13 +227,19 @@ def solve_site_regressions(
     """Solve ``N`` independent per-site logistic regressions in ``vmap`` chunks.
 
     Returns:
-        ``(W, h, history, converged)`` where ``W`` has shape ``(N, N)``, ``h``
-        has shape ``(N,)``, ``history`` is truncated to the maximum active
-        steps taken across chunks (or ``max_steps`` when ``tol is None``), and
+        ``(W, h, history, converged)`` where ``W`` has shape ``(N, N)`` or the
+        shape of ``neighbors`` for sparse designs. ``h`` has shape ``(N,)``.
+        ``history`` is truncated to the maximum active steps taken across
+        chunks (or ``max_steps`` when ``tol is None``), and
         ``converged`` is ``bool`` if ``solver.tol is not None`` else ``None``.
     """
     n_spins = int(X_in.shape[1])
     dtype = X_in.dtype
+    loss_dtype = jnp.result_type(dtype, jnp.float32)
+    if neighbors is not None and (W_init is None or mask is None or exclude_self):
+        raise ValueError(
+            'Sparse regression requires initialized weights, a slot mask and exclude_self=False'
+        )
 
     if isinstance(solver, LBFGS):
         solver_kind: SolverKind = 'lbfgs'
@@ -274,7 +287,7 @@ def solve_site_regressions(
         return (
             W_out,
             h_out,
-            jnp.empty((0,), dtype=dtype),
+            jnp.empty((0,), dtype=loss_dtype),
             False if tol is not None else None,
         )
 
@@ -292,15 +305,15 @@ def solve_site_regressions(
         jnp.arange(n_spins, dtype=jnp.int32)[None, :] if exclude_self else None
     )
 
-    l1_arr = jnp.asarray(penalty.l1, dtype=dtype)
-    l2_arr = jnp.asarray(penalty.l2, dtype=dtype)
-    l1_h_arr = l1_arr if penalty.penalize_fields else jnp.asarray(0.0, dtype=dtype)
-    l2_h_arr = l2_arr if penalty.penalize_fields else jnp.asarray(0.0, dtype=dtype)
-    tol_arr = jnp.asarray(0.0 if tol is None else tol, dtype=dtype)
+    l1_arr = jnp.asarray(penalty.l1, dtype=loss_dtype)
+    l2_arr = jnp.asarray(penalty.l2, dtype=loss_dtype)
+    l1_h_arr = l1_arr if penalty.penalize_fields else jnp.asarray(0.0, dtype=loss_dtype)
+    l2_h_arr = l2_arr if penalty.penalize_fields else jnp.asarray(0.0, dtype=loss_dtype)
+    tol_arr = jnp.asarray(0.0 if tol is None else tol, dtype=loss_dtype)
 
     W_chunks: list[jnp.ndarray] = []
     h_chunks: list[jnp.ndarray] = []
-    total_losses = jnp.zeros((max_steps,), dtype=dtype)
+    total_losses = jnp.zeros((max_steps,), dtype=loss_dtype)
     all_converged = True
     max_steps_used = 0 if tol is not None else max_steps
     starts = list(range(0, n_spins, step_chunk))
@@ -364,6 +377,9 @@ def solve_site_regressions(
                 l1_h_arr,
                 l2_h_arr,
                 tol_arr,
+                neighbors_chunk=None
+                if neighbors is None
+                else _pad_axis0(neighbors[start:end], pad),
                 max_steps=max_steps,
                 solver_kind=solver_kind,
                 use_tol=(tol is not None),

@@ -17,7 +17,7 @@ from jax_spin.models._dense import (
     zeros_dense_params,
 )
 from jax_spin.models.base import EnergyModel
-from jax_spin.models.potentials import PerSitePotential
+from jax_spin.models.potentials import _validate_potential
 
 
 @register_io_schema({'J': 'array', 'h': 'array', 'potential': 'callable_node'})
@@ -48,14 +48,7 @@ class NonlinearIsing(EnergyModel):
         potential: Callable[[jnp.ndarray], jnp.ndarray],
     ):
         self.J, self.h = validate_dense_params(J, h, symmetric=False, zero_diag=True)
-        if (
-            isinstance(potential, PerSitePotential)
-            and potential.n_spins != self.h.shape[0]
-        ):
-            raise ValueError(
-                f'PerSitePotential has {potential.n_spins} spins, '
-                f'expected {self.h.shape[0]} to match J/h'
-            )
+        _validate_potential(potential, self.h.shape[0])
         self.potential = potential
 
     @classmethod

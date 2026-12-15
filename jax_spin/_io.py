@@ -399,6 +399,9 @@ def save(
     :class:`~jax_spin.models.LowRankSparseIsing`,
     :class:`~jax_spin.models.LatticeIsing`,
     :class:`~jax_spin.models.KineticIsing`,
+    :class:`~jax_spin.models.SparseKineticIsing`,
+    :class:`~jax_spin.models.LowRankSparseKineticIsing`,
+    :class:`~jax_spin.models.NonlinearKineticIsing` with built-in potentials,
     :class:`~jax_spin.models.Interpolated`,
     :class:`~jax_spin.models.NonlinearIsing` with built-in potentials, and
     :class:`~jax_spin.models.DenseAssociativeMemory` with built-in interactions—can

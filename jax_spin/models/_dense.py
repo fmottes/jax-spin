@@ -143,8 +143,12 @@ def clip_dense_couplings[ModelT: _HasDenseJ](
 
 def normalize_dense_rows[ModelT: _HasDenseJ](model: ModelT, eps: float) -> ModelT:
     """Normalize nonzero rows of an asymmetric dense coupling matrix ``model.J``."""
-    J = model.J
-    row_max = jnp.max(jnp.abs(J), axis=1, keepdims=True)
+    return cast(ModelT, eqx.tree_at(lambda m: m.J, model, normalize_rows(model.J, eps)))
+
+
+def normalize_rows(J: jnp.ndarray, eps: float) -> jnp.ndarray:
+    """Normalize rows of dense or padded coupling weights."""
+    row_max = jnp.max(jnp.abs(J), axis=1, keepdims=True, initial=0)
     has_max = row_max > 0
     safe_max = jnp.where(has_max, row_max, jnp.ones_like(row_max))
     scaled = J / safe_max
@@ -152,5 +156,4 @@ def normalize_dense_rows[ModelT: _HasDenseJ](model: ModelT, eps: float) -> Model
     safe_sq = jnp.where(has_max, sq_scaled, jnp.ones_like(sq_scaled))
     scaled_norm = jnp.sqrt(safe_sq)
     has_norm = row_max > eps / scaled_norm
-    J_norm = jnp.where(has_norm, scaled / scaled_norm, J)
-    return cast(ModelT, eqx.tree_at(lambda m: m.J, model, J_norm))
+    return jnp.where(has_norm, scaled / scaled_norm, J)

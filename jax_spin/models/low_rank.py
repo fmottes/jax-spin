@@ -15,9 +15,11 @@ from jax_spin.models._validation import (
     validate_nonneg_int,
     validate_positive_int,
 )
-from jax_spin.models.base import EnergyModel
+from jax_spin.models.base import EnergyModel, KineticModel
 from jax_spin.models.ising import Ising
+from jax_spin.models.kinetic import KineticIsing, _kinetic_logits
 from jax_spin.models.sparse import SparseCouplings
+from jax_spin.models.sparse_kinetic import DirectedSparseCouplings
 
 
 @register_io_schema(
@@ -274,4 +276,122 @@ class LowRankSparseIsing(EnergyModel):
         return (
             f'LowRankSparseIsing(n_spins={self.n_spins}, rank={self.rank}, '
             f'has_sparse={has_sparse})'
+        )
+
+
+@register_io_schema(
+    {'U': 'array', 'V': 'array', 'h': 'array', 'sparse': 'optional_node'}
+)
+class LowRankSparseKineticIsing(KineticModel):
+    """Directed kinetic couplings J = U @ V.T + S with optional sparse residual S.
+
+    Both factors have shape (N, rank). Self-couplings are retained. Use
+    random initialization for fitting since two zero factors give zero gradients.
+    """
+
+    U: jnp.ndarray
+    V: jnp.ndarray
+    h: jnp.ndarray
+    sparse: DirectedSparseCouplings | None
+
+    def __init__(
+        self,
+        U: jnp.ndarray,
+        V: jnp.ndarray,
+        h: jnp.ndarray,
+        sparse: DirectedSparseCouplings | None = None,
+    ):
+        self.U = jnp.asarray(U)
+        self.V = jnp.asarray(V)
+        self.h = jnp.asarray(h)
+        if self.U.ndim != 2 or self.U.shape != self.V.shape or min(self.U.shape) < 1:
+            raise ValueError('U and V must have the same nonempty shape (N, rank)')
+        if not all(jnp.issubdtype(f.dtype, jnp.floating) for f in (self.U, self.V)):
+            raise ValueError('U and V must have floating dtype')
+        if self.h.shape != (self.U.shape[0],) or not jnp.issubdtype(
+            self.h.dtype, jnp.floating
+        ):
+            raise ValueError('h must be a floating vector of shape (N,)')
+        if sparse is not None:
+            if not isinstance(sparse, DirectedSparseCouplings):
+                raise TypeError('sparse must be DirectedSparseCouplings')
+            if sparse.n_spins != self.U.shape[0]:
+                raise ValueError('sparse and U must have the same number of spins')
+        self.sparse = sparse
+
+    @classmethod
+    def random(
+        cls,
+        n_spins: int,
+        rank: int,
+        *,
+        sparse: DirectedSparseCouplings | None = None,
+        coupling_scale: float | None = None,
+        field_scale: float = 0.3,
+        dtype: DTypeLike | None = None,
+        key: jnp.ndarray,
+    ) -> Self:
+        """Draw independent factors with marginal coupling std defaulting to 1/sqrt(N)."""
+        n = validate_positive_int(n_spins, 'n_spins')
+        r = validate_positive_int(rank, 'rank')
+        dtype = resolve_float_dtype(dtype)
+        scale = (
+            1 / math.sqrt(n)
+            if coupling_scale is None
+            else validate_nonneg_finite(coupling_scale, 'coupling_scale')
+        )
+        factor_scale = math.sqrt(scale / math.sqrt(r))
+        ku, kv, kh = jax.random.split(key, 3)
+        U = factor_scale * jax.random.normal(ku, (n, r), dtype=dtype)
+        V = factor_scale * jax.random.normal(kv, (n, r), dtype=dtype)
+        h = validate_nonneg_finite(field_scale, 'field_scale') * jax.random.normal(
+            kh, (n,), dtype=dtype
+        )
+        return cls(U, V, h, sparse)
+
+    @property
+    def n_spins(self) -> int:
+        return int(self.U.shape[0])
+
+    @property
+    def rank(self) -> int:
+        return int(self.U.shape[1])
+
+    def project_invariants(self) -> Self:
+        """Keep padding in the optional residual zero after custom updates."""
+        if self.sparse is None:
+            return self
+        weights = self.sparse._masked_weights(self.sparse.weights)
+        return cast(Self, eqx.tree_at(lambda m: m.sparse.weights, self, weights))
+
+    def project_gradient(self, grad: Self) -> Self:
+        if self.sparse is None or grad.sparse is None:
+            return grad
+        projected = self.sparse.project_gradient(grad.sparse)
+        return cast(Self, eqx.tree_at(lambda m: m.sparse, grad, projected))
+
+    def effective_fields(self, state: jnp.ndarray) -> jnp.ndarray:
+        state = jnp.asarray(state)
+        self._validate_state_dim(state)
+        fields = (state @ self.V) @ self.U.T + self.h
+        if self.sparse is not None:
+            fields = fields + self.sparse.matvec(state)
+        return fields
+
+    def conditional_logits(self, state: jnp.ndarray) -> jnp.ndarray:
+        return _kinetic_logits(self.effective_fields(state))
+
+    def to_dense(self) -> KineticIsing:
+        """Materialize the equivalent directed coupling matrix."""
+        J = self.U @ self.V.T
+        if self.sparse is not None:
+            J = J + self.sparse.to_dense()
+        return KineticIsing(J, self.h)
+
+    def __repr__(self) -> str:
+        if not all(hasattr(x, 'shape') for x in (self.U, self.V, self.h)):
+            return super().__repr__()
+        return (
+            f'{type(self).__name__}(n_spins={self.n_spins}, rank={self.rank}, '
+            f'has_sparse={self.sparse is not None})'
         )

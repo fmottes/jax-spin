@@ -1,8 +1,9 @@
 """Exact conditional maximum likelihood inference for kinetic spin models."""
 
 from dataclasses import dataclass, field
-from typing import Any, cast
+from typing import Any
 
+import equinox as eqx
 import jax.numpy as jnp
 
 from jax_spin.constraints import ApplyMask, Constraint
@@ -15,7 +16,13 @@ from jax_spin.inference._utils import (
     validate_estimator_common,
 )
 from jax_spin.inference.solvers import Penalty, Solver
-from jax_spin.models import KineticIsing, KineticModel
+from jax_spin.models import (
+    DirectedSparseCouplings,
+    KineticIsing,
+    KineticModel,
+    SparseKineticIsing,
+)
+from jax_spin.models._sparse import _SPARSE_BATCH_TARGET_BYTES
 from jax_spin.models._validation import validate_positive_int
 from jax_spin.stats import _extract_trajectory_transitions
 
@@ -39,7 +46,8 @@ class KineticMLE(_ArrayBearingSpec):
     For :class:`~jax_spin.models.KineticIsing` fits with ``filter_spec=None``
     and ``constraint`` either ``None`` or :class:`~jax_spin.constraints.ApplyMask`,
     decouples into ``N`` independent convex logistic regressions solved in
-    chunks of ``chunk_size`` spins via ``jax.vmap``. For custom
+    chunks of ``chunk_size`` spins via ``jax.vmap``. SparseKineticIsing uses
+    only incoming neighbors per site and bounds the default chunk size. For custom
     :class:`~jax_spin.models.KineticModel` subclasses or general
     ``filter_spec`` / ``constraint`` settings, optimizes the exact transition
     negative log-likelihood jointly via ``eqx.filter_grad``.
@@ -51,8 +59,8 @@ class KineticMLE(_ArrayBearingSpec):
             or ``None`` to auto-select ``FISTA()`` when ``penalty.l1 > 0`` else
             ``LBFGS()``).
         chunk_size: Number of target spins solved simultaneously per ``vmap``
-            chunk on the decoupled :class:`KineticIsing` path (``None`` solves
-            all ``N`` spins in one chunk).
+            chunk on the decoupled paths. With ``None``, dense models solve all
+            spins together and sparse models target 32 MiB of gathered features.
         filter_spec: Optional Equinox filter selecting trainable parameters
             (uses the joint :class:`KineticModel` path when specified).
         constraint: Optional model projection applied before step 0 and after
@@ -101,13 +109,30 @@ class KineticMLE(_ArrayBearingSpec):
                     f'model has {model.n_spins} spins but data has {n_spins}'
                 )
 
-        use_fast_path = (
+        W: jnp.ndarray | None
+        neighbors = None
+        mask = None
+        if (
+            type(model) is SparseKineticIsing
+            and type(model.couplings) is DirectedSparseCouplings
+            and self.filter_spec is None
+            and self.constraint is None
+        ):
+            c = model.couplings
+            W, neighbors, mask = c.weights, c.neighbors, c.mask
+        elif (
             (model is None or type(model) is KineticIsing)
             and self.filter_spec is None
             and (self.constraint is None or isinstance(self.constraint, ApplyMask))
-        )
-
-        if not use_fast_path:
+        ):
+            W = None if model is None else model.J
+            if isinstance(self.constraint, ApplyMask):
+                mask = self.constraint.mask
+                if mask.shape != (n_spins, n_spins):
+                    raise ValueError(
+                        f'mask must have shape ({n_spins}, {n_spins}), got {mask.shape}'
+                    )
+        else:
             init_model: KineticModel = (
                 KineticIsing.zeros(n_spins) if model is None else model
             )
@@ -124,39 +149,38 @@ class KineticMLE(_ArrayBearingSpec):
                 verbose=self.verbose,
             )
 
-        kin_model = cast(KineticIsing | None, model)
-        mask_bool: jnp.ndarray | None = None
-        if isinstance(self.constraint, ApplyMask):
-            mask_arr = self.constraint.mask
-            if mask_arr.shape != (n_spins, n_spins):
-                raise ValueError(
-                    f'mask must have shape ({n_spins}, {n_spins}), got {mask_arr.shape}'
-                )
-            mask_bool = mask_arr
-
-        default_float = jnp.asarray(0.0).dtype
-        if kin_model is not None:
-            dtype = jnp.result_type(kin_model.J.dtype, kin_model.h.dtype)
-        else:
-            dtype = default_float
-
+        h = None if model is None else model.h
+        dtype = jnp.asarray(0.0).dtype if model is None else jnp.result_type(W, h)
+        chunk_size = self.chunk_size
+        if neighbors is not None and chunk_size is None:
+            # Bound the gathered per-site design, allowing for loss promotion.
+            itemsize = max(dtype.itemsize, 4)
+            bytes_per_site = X_t_raw.shape[0] * neighbors.shape[1] * itemsize
+            chunk_size = max(1, _SPARSE_BATCH_TARGET_BYTES // max(1, bytes_per_site))
         X_t = X_t_raw.astype(dtype)
         X_tp1 = X_next_raw.astype(dtype)
 
         J_fit, h_fit, history, converged = solve_site_regressions(
             X_t,
             X_tp1,
-            W_init=None if kin_model is None else kin_model.J.astype(dtype),
-            h_init=None if kin_model is None else kin_model.h.astype(dtype),
+            W_init=W,
+            h_init=h,
             penalty=self.penalty,
             solver=resolve_solver(self.solver, self.penalty, self.constraint),
-            chunk_size=self.chunk_size,
-            mask=mask_bool,
+            chunk_size=chunk_size,
+            mask=mask,
+            neighbors=neighbors,
             exclude_self=False,
             verbose=self.verbose,
             desc='KineticMLE',
         )
-        fitted = KineticIsing(J=J_fit, h=h_fit)
+        fitted: KineticModel
+        if isinstance(model, SparseKineticIsing):
+            fitted = eqx.tree_at(
+                lambda m: (m.couplings.weights, m.h), model, (J_fit, h_fit)
+            )
+        else:
+            fitted = KineticIsing(J=J_fit, h=h_fit)
         return FitResult(
             model=fitted,
             final_data_loss=_evaluate_data_loss(
