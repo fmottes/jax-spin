@@ -2,7 +2,9 @@
 
 import gc
 import os
+import sys
 from collections.abc import Iterator
+from itertools import count
 from pathlib import Path
 
 import pytest
@@ -28,15 +30,19 @@ if (
     os.environ.setdefault('JAX_PERSISTENT_CACHE_MIN_COMPILE_TIME_SECS', '0')
 
 
-@pytest.fixture(scope='module', autouse=True)
-def _release_jax_jit_mmaps_after_module() -> Iterator[None]:
-    """Release in-memory XLA/LLVM JIT mappings between test modules.
+# Reuse kernels across nearby modules on macOS. Keep per-module cleanup
+# on Linux, where single-process runs can exhaust vm.max_map_count.
+_CACHE_INTERVAL = 4 if sys.platform == 'darwin' else 1
+_modules_completed = count(1)
 
-    Prevents full-suite single-process CPU runs from exhausting Linux's default
-    ``vm.max_map_count`` (65,530) while preserving intra-module JIT reuse and
-    the on-disk compilation cache.
-    """
+
+@pytest.fixture(scope='module', autouse=True)
+def _release_jax_jit_mmaps() -> Iterator[None]:
+    """Periodically release in-memory XLA/LLVM JIT mappings."""
     yield
+    if next(_modules_completed) % _CACHE_INTERVAL:
+        return
+
     import jax
 
     jax.clear_caches()

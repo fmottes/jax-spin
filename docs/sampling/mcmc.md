@@ -1,6 +1,6 @@
 # Gibbs and Metropolis sampling
 
-Gibbs resamples a site from its conditional distribution at temperature $T>0$. At a Metropolis site update, the probability of flipping is $(1-p)\min(1, e^{-\Delta E/T})$, where $p \in [0, 1)$ is `stay_prob`. The default $p=0.1$ makes Metropolis aperiodic on zero-energy / bipartite models; set `stay_prob=0.0` for standard single-spin-flip Metropolis-Hastings. Non-zero values near zero or one must allow both outcomes at the active JAX precision.
+Gibbs resamples a site from its conditional distribution at temperature $T \ge 0$. At $T = 0$, each site aligns with the sign of its conditional logit and breaks exact zero-field ties with probability $1/2$. Metropolis flips a site with probability $(1-p)\min(1, e^{-\Delta E/T})$ for $T > 0$ and $(1-p)\,\mathbf{1}[\Delta E \le 0]$ for $T = 0$, where $p \in [0, 1)$ is `stay_prob`. The default $p=0.1$ allows aperiodic sampling on zero-energy and bipartite models. With `stay_prob=0.0` and $T=0$, every downhill or energy-neutral proposal is accepted, and site order stays random. Nonzero `stay_prob` values must allow both moves and stays at the active JAX precision.
 
 ```python
 import jax_spin as jxs

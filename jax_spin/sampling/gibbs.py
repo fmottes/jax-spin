@@ -10,6 +10,7 @@ from jax_spin.models._sampler import (
     conditional_logit_cached,
     update_sampler_cache,
 )
+from jax_spin.models._validation import gibbs_plus_prob
 from jax_spin.sampling._coloring import Coloring, resolve_coloring
 from jax_spin.sampling._mcmc import (
     _mcmc_advance,
@@ -65,7 +66,7 @@ def _gibbs_block_sweep(
         safe_idxs = jnp.where(mask, raw_idxs, 0)
         valid = mask & (~is_clamped[safe_idxs])
         logits = jax.vmap(lambda idx: model.conditional_logit(s, idx))(safe_idxs)
-        p_plus = jax.nn.sigmoid(logits * beta)
+        p_plus = gibbs_plus_prob(logits, beta)
         proposed = jax.lax.select(u_all[pos] < p_plus, ones, neg_ones)
         write_idxs = jnp.where(valid, raw_idxs, n_spins)
         return s.at[write_idxs].set(proposed, mode='drop')
@@ -86,8 +87,8 @@ def _single_site_gibbs_update_cached(
     """Apply one Glauber single-site update at ``spin_idx`` with incremental cache update."""
     should_update = ~is_clamped[spin_idx]
     old_spin = state[spin_idx]
-    p_plus = jax.nn.sigmoid(
-        conditional_logit_cached(model, state, cache, spin_idx) * beta
+    p_plus = gibbs_plus_prob(
+        conditional_logit_cached(model, state, cache, spin_idx), beta
     )
     proposed_spin = jax.lax.select(
         u_flip < p_plus, jnp.asarray(1, state.dtype), jnp.asarray(-1, state.dtype)
@@ -118,7 +119,7 @@ def _batched_gibbs_site_update(
     should_update = ~is_clamped[spin_idx]
     old_spins = states[:, spin_idx]
     logits = v_logit_cached(states, caches, spin_idx)
-    p_plus = jax.nn.sigmoid(logits * beta)
+    p_plus = gibbs_plus_prob(logits, beta)
     proposed = jax.lax.select(u_row < p_plus, ones, neg_ones)
     new_spins = jax.lax.select(
         jnp.broadcast_to(should_update, (n_chains,)), proposed, old_spins

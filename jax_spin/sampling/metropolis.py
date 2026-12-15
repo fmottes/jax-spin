@@ -54,8 +54,13 @@ def _metropolis_decision(
     # Conditional on being in the proposal interval, the scaled draw is uniform.
     proposal_prob = 1.0 - stay_prob
     eligible = ~is_clamped & (uniform < proposal_prob)
-    flip_prob = proposal_prob * jnp.exp(jnp.minimum(-beta * delta_E, 0.0))
-    return eligible & (uniform < flip_prob), eligible
+    is_zero_temp = jnp.isposinf(beta)
+    safe_beta = jnp.where(is_zero_temp, jnp.asarray(1.0, dtype=beta.dtype), beta)
+    finite_factor = jnp.exp(jnp.minimum(-safe_beta * delta_E, 0.0))
+    accepted = jnp.where(
+        is_zero_temp, delta_E <= 0.0, uniform < proposal_prob * finite_factor
+    )
+    return eligible & accepted, eligible
 
 
 def _single_site_metropolis_with_accept(

@@ -1,6 +1,6 @@
 """Tests for sampling algorithms."""
 
-from dataclasses import replace
+from dataclasses import FrozenInstanceError, replace
 
 import jax
 import jax.numpy as jnp
@@ -102,18 +102,6 @@ class TestGibbsSampling:
     def random_key(self):
         """Create a random key for testing."""
         return jax.random.PRNGKey(42)
-
-    def test_gibbs_chain_basic(self, ferromagnetic_model, random_key):
-        """Test basic Gibbs chain execution."""
-        final_state = smp.advance_chain(
-            ferromagnetic_model,
-            n_steps=_CHAIN_STEPS,
-            key=random_key,
-            kernel=smp.GibbsKernel(),
-        )
-
-        assert final_state.shape == (2,)
-        assert jnp.all(jnp.abs(final_state) == 1)
 
     def test_gibbs_chain_with_trajectory(self, ferromagnetic_model, random_key):
         """Test Gibbs chain with trajectory return (default sweep_units=True)."""
@@ -285,18 +273,6 @@ class TestMetropolisSampling:
     def random_key(self):
         """Create a random key for testing."""
         return jax.random.PRNGKey(123)
-
-    def test_metropolis_chain_basic(self, ferromagnetic_model, random_key):
-        """Test basic Metropolis chain execution."""
-        final_state = smp.advance_chain(
-            ferromagnetic_model,
-            n_steps=_CHAIN_STEPS,
-            key=random_key,
-            kernel=smp.MetropolisKernel(temperature=1.0),
-        )
-
-        assert final_state.shape == (2,)
-        assert jnp.all(jnp.abs(final_state) == 1)
 
     def test_metropolis_chain_with_trajectory(self, ferromagnetic_model, random_key):
         """Test Metropolis chain with trajectory return (default sweep_units=True)."""
@@ -701,9 +677,11 @@ def test_narrow_float_diagnostics_match_float32(dtype):
     assert jnp.allclose(result.rhat, expected.rhat, equal_nan=True)
 
 
-def test_diagnostics_summary_uses_identity_comparison():
+def test_diagnostics_summary_is_frozen_with_identity_comparison():
     chain = jnp.array([[1, -1], [-1, 1]] * 4, dtype=jnp.int8)
     summary = summarize_diagnostics(chain)
+    with pytest.raises(FrozenInstanceError):
+        summary.ess = 0.0  # type: ignore[misc]
     other = replace(summary, acf=summary.acf.copy())
     assert summary == summary
     assert summary != other
@@ -713,74 +691,18 @@ def test_diagnostics_summary_uses_identity_comparison():
 class TestMCMCDiagnostics:
     """Test suite for MCMC diagnostic functions."""
 
-    def test_autocorrelation_shape(self, diag_trajectory):
-        """Test autocorrelation returns correct shape."""
-        max_lag = _DIAG_MAX_LAG
-        acf = autocorrelation(diag_trajectory, max_lag=max_lag, per_spin=False)
-        assert acf.shape == (max_lag + 1,)
-
-        acf_per_spin = autocorrelation(diag_trajectory, max_lag=max_lag, per_spin=True)
-        n_spins = diag_trajectory.shape[1]
-        assert acf_per_spin.shape == (max_lag + 1, n_spins)
-
-    def test_autocorrelation_lag_zero(self, diag_trajectory):
-        """Test that autocorrelation at lag 0 is 1."""
-        acf = autocorrelation(diag_trajectory, max_lag=10, per_spin=False)
-        assert jnp.allclose(acf[0], 1.0, atol=1e-5)
-
-        acf_per_spin = autocorrelation(diag_trajectory, max_lag=10, per_spin=True)
-        assert jnp.allclose(acf_per_spin[0], 1.0, atol=1e-5)
-
-    def test_autocorrelation_decreases(self, diag_trajectory):
-        """Test that autocorrelation generally decreases with lag."""
+    def test_autocorrelation(self, diag_trajectory):
         acf = autocorrelation(diag_trajectory, max_lag=_DIAG_MAX_LAG, per_spin=False)
-        assert acf[_DIAG_MAX_LAG] < acf[1]
-
-    def test_autocorrelation_bounds(self, diag_trajectory):
-        """Test that autocorrelation is bounded in [-1, 1]."""
-        acf = autocorrelation(diag_trajectory, max_lag=_DIAG_MAX_LAG, per_spin=False)
-        assert jnp.all(acf >= -1.0)
-        assert jnp.all(acf <= 1.0)
-
-    def test_ess_positive(self, diag_trajectory):
-        """Test that ESS is positive."""
-        ess_value = ess(diag_trajectory, max_lag=_DIAG_MAX_LAG, per_spin=False)
-        assert ess_value > 0
-
-        ess_per_spin = ess(diag_trajectory, max_lag=_DIAG_MAX_LAG, per_spin=True)
-        assert jnp.all(ess_per_spin > 0)
-
-    def test_ess_less_than_n_steps(self, diag_trajectory):
-        """Test that ESS is at most equal to n_steps."""
-        n_steps = diag_trajectory.shape[0]
-        ess_value = ess(diag_trajectory, max_lag=_DIAG_MAX_LAG, per_spin=False)
-        assert ess_value <= n_steps * 1.01
-
-        ess_per_spin = ess(diag_trajectory, max_lag=_DIAG_MAX_LAG, per_spin=True)
-        assert jnp.all(ess_per_spin <= n_steps * 1.01)
-
-    def test_iat_positive(self, diag_trajectory):
-        """Test that integrated autocorrelation time is positive."""
-        iat = integrated_autocorr_time(
-            diag_trajectory, max_lag=_DIAG_MAX_LAG, per_spin=False
-        )
-        assert iat > 0
-
-        iat_per_spin = integrated_autocorr_time(
+        acf_per_spin = autocorrelation(
             diag_trajectory, max_lag=_DIAG_MAX_LAG, per_spin=True
         )
-        assert jnp.all(iat_per_spin > 0)
-
-    def test_iat_ess_relationship(self, diag_trajectory):
-        """Test that ESS ≈ n_steps / IAT."""
-        n_steps = diag_trajectory.shape[0]
-        ess_value = ess(diag_trajectory, max_lag=_DIAG_MAX_LAG, per_spin=False)
-        iat = integrated_autocorr_time(
-            diag_trajectory, max_lag=_DIAG_MAX_LAG, per_spin=False
-        )
-
-        expected_ess = n_steps / iat
-        assert jnp.allclose(ess_value, expected_ess, rtol=0.15)
+        assert acf.shape == (_DIAG_MAX_LAG + 1,)
+        assert acf_per_spin.shape == (_DIAG_MAX_LAG + 1, diag_trajectory.shape[1])
+        assert jnp.allclose(acf[0], 1.0, atol=1e-5)
+        assert jnp.allclose(acf_per_spin[0], 1.0, atol=1e-5)
+        assert acf[-1] < acf[1]
+        assert jnp.all(acf >= -1.0)
+        assert jnp.all(acf <= 1.0)
 
     def test_3d_multichain_diagnostics(self, diag_multiple_trajectories):
         """3D (C, T, N) inputs incorporate between-chain variance B in ACF/IAT/ESS and split R-hat."""
@@ -1005,6 +927,10 @@ class TestMCMCDiagnostics:
         """Test that per-spin ESS and IAT are consistent with averages."""
         ess_avg = ess(diag_trajectory, max_lag=_DIAG_MAX_LAG, per_spin=False)
         ess_per_spin = ess(diag_trajectory, max_lag=_DIAG_MAX_LAG, per_spin=True)
+        n_steps = diag_trajectory.shape[0]
+        assert 0 < ess_avg <= n_steps * 1.01
+        assert jnp.all(ess_per_spin > 0)
+        assert jnp.all(ess_per_spin <= n_steps * 1.01)
         assert jnp.allclose(ess_avg, jnp.mean(ess_per_spin), rtol=1e-5)
 
         iat_avg = integrated_autocorr_time(
@@ -1013,7 +939,10 @@ class TestMCMCDiagnostics:
         iat_per_spin = integrated_autocorr_time(
             diag_trajectory, max_lag=_DIAG_MAX_LAG, per_spin=True
         )
+        assert iat_avg > 0
+        assert jnp.all(iat_per_spin > 0)
         assert jnp.allclose(iat_avg, jnp.mean(iat_per_spin), rtol=1e-5)
+        assert jnp.allclose(ess_avg, n_steps / iat_avg, rtol=0.15)
 
     def test_short_iid_chain_iat_and_ess_bounded(self):
         """Short i.i.d. chains with n_samples <= max_lag must have IAT >= 1 and ESS <= n_samples."""
@@ -1406,10 +1335,10 @@ class TestParallelChains:
         assert jnp.max(jnp.abs(corr_sampled - corr_exact)) < 0.12
 
     @pytest.mark.parametrize(
-        'bad_temp', [0.0, -1.0, float('nan'), float('inf'), -float('inf')]
+        'bad_temp', [-1.0, float('nan'), float('inf'), -float('inf')]
     )
     def test_samplers_reject_invalid_or_nonfinite_temperature(self, bad_temp):
-        """Both Gibbs and Metropolis samplers reject non-positive, NaN, and infinite temperatures."""
+        """Both Gibbs and Metropolis samplers reject negative, NaN, and infinite temperatures."""
         model = Ising(J=jnp.zeros((2, 2)), h=jnp.zeros(2))
         key = jax.random.PRNGKey(0)
         with pytest.raises(ValueError, match='temperature'):

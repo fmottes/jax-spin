@@ -1,6 +1,7 @@
 """Tests for Parallel Tempering and Thermodynamic / Stepping-Stone estimators."""
 
 import warnings
+from dataclasses import FrozenInstanceError
 
 import equinox as eqx
 import jax
@@ -357,7 +358,7 @@ def test_float32_warnings_single_emission(disable_x64):
     assert res_reuse.log_z.dtype == jnp.float32
 
 
-def test_pt_result_and_logz_result_compact_repr(enable_x64):
+def test_pt_results_are_frozen_with_compact_repr(enable_x64):
     """PTResult and PTLogZResult have compact reprs without dumping raw arrays."""
     model = _make_ising(4, seed=95)
     pt_res = sample(
@@ -370,12 +371,16 @@ def test_pt_result_and_logz_result_compact_repr(enable_x64):
         ),
         key=jax.random.PRNGKey(96),
     )
+    with pytest.raises(FrozenInstanceError):
+        pt_res.base_log_z = jnp.asarray(0.0)  # type: ignore[misc]
     pt_repr = repr(pt_res)
     assert pt_repr.startswith('PTResult(')
     assert 'Array(' not in pt_repr
     assert 'mean_swap_rate=' in pt_repr
 
     lz_res = log_partition_from_pt(pt_res)
+    with pytest.raises(FrozenInstanceError):
+        lz_res.log_z = jnp.asarray(0.0)  # type: ignore[misc]
     lz_repr = repr(lz_res)
     assert lz_repr.startswith('PTLogZResult(')
     assert 'Array(' not in lz_repr

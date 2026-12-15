@@ -304,7 +304,7 @@ def test_sparse_estimation_and_sampling_validation_edges():
     key = jax.random.PRNGKey(0)
     with pytest.raises(ValueError, match='non-negative integer'):
         smp.advance_chain(m, n_steps=2.5, key=key)  # type: ignore[arg-type]
-    with pytest.raises(ValueError, match='positive and finite'):
+    with pytest.raises(ValueError, match='non-negative and finite'):
         smp.advance_chain(
             m, n_steps=2, key=key, kernel=smp.GibbsKernel(temperature=True)
         )  # type: ignore[arg-type]

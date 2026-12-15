@@ -8,8 +8,9 @@ import jax.numpy as jnp
 
 from jax_spin.models import Independent
 from jax_spin.models._validation import (
+    _is_bool_like,
+    validate_nonneg_finite,
     validate_nonneg_int,
-    validate_pos_finite,
     validate_positive_int,
 )
 from jax_spin.sampling._utils import validate_betas_spec, validate_update_mode
@@ -32,14 +33,14 @@ def _validate_mcmc_counts(
 
 
 def _validate_mcmc_kernel(temperature: float, sweep_units: bool) -> float:
-    temp = validate_pos_finite(temperature, 'temperature')
+    temp = validate_nonneg_finite(temperature, 'temperature')
     if not isinstance(sweep_units, bool):
         raise TypeError(f'sweep_units must be a bool, got {type(sweep_units).__name__}')
     return temp
 
 
 def _validate_stay_prob(stay_prob: float) -> float:
-    if isinstance(stay_prob, bool):
+    if _is_bool_like(stay_prob):
         raise TypeError(f'stay_prob must be a float, got {type(stay_prob).__name__}')
     val = float(stay_prob)
     if not math.isfinite(val) or not 0.0 <= val < 1.0:

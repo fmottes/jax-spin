@@ -1,6 +1,6 @@
 # Inference
 
-Call `jxs.fit(X, method, *, init_model=None, key=None)` with an explicit frozen method specification. Omit `init_model` (or pass `None`) to use the method's default initializer; pass `init_model=` to warm-start or fit a structured/custom model. Closed-form specifications construct the result model directly and require `init_model=None`. Equilibrium methods take configurations of shape `(M, N)`. `KineticMLE` takes an ordered trajectory of shape `(T, N)` or a batch of trajectories of shape `(B, T, N)`.
+Call `jxs.fit(X, method, *, init_model=None, key=None)` with an explicit frozen method specification. Omit `init_model` (or pass `None`) to use the method's default initializer; pass `init_model=` to warm-start, fit a structured/custom model, or incrementally update an `Ising` model with `Hebb` or `Storkey`. Closed-form analytic specifications, `IndependentMLE`, and `KanterSompolinsky` construct the model directly and require `init_model=None`. Equilibrium methods take configurations of shape `(M, N)`. `KineticMLE` takes an ordered trajectory of shape `(T, N)` or a batch of trajectories of shape `(B, T, N)`.
 
 When a method supports Optax minibatching, a `batch_size` smaller than the dataset draws rows uniformly with replacement at every optimizer step. A batch size equal to the dataset size uses all rows, as does `batch_size=None`.
 
@@ -24,6 +24,7 @@ A third-party fitter can be passed as `inf.FitAdapter(fit_fn)`. Define `fit_fn(X
 | Specification | Details |
 | --- | --- |
 | `MeanField`, `TAP`, `IndependentPair`, `SessakMonasson`, `Bethe`, `IndependentMLE` | [Closed-form estimators](analytic.md) |
+| `Hebb`, `Storkey`, `KanterSompolinsky` (`HopfieldPseudoinverse`) | [Associative-memory learning rules](associative.md) |
 | `Pseudolikelihood`, `DecoupledPseudolikelihood` | [Joint and per-site pseudolikelihood](pseudolikelihood.md) |
 | `ExactMLE`, `MLE`, `SNIS` | [Exact and MCMC maximum likelihood](mle.md) |
 | `NCE` | [Noise-contrastive estimation](nce.md) |

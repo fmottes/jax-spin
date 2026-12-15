@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import math
 import os
 import stat
 import tempfile
@@ -132,6 +133,13 @@ def _encode_field(
         return [list(item) for item in value]
     if kind == 'bool':
         return bool(value)
+    if kind == 'float':
+        val = float(value)
+        if not math.isfinite(val):
+            raise ValueError(f'Cannot serialize non-finite float: {value!r}')
+        return val
+    if kind == 'optional_float':
+        return None if value is None else _encode_field(value, 'float', array_entries)
     raise ValueError(f'Unsupported field kind {kind!r}')
 
 
@@ -171,6 +179,20 @@ def _decode_field(
         if not isinstance(raw, bool):
             raise ValueError(f'Invalid {context} metadata: {raw!r}')
         return raw
+    if kind == 'float':
+        if (
+            isinstance(raw, bool)
+            or not isinstance(raw, (int, float))
+            or not math.isfinite(raw)
+        ):
+            raise ValueError(f'Invalid {context} metadata: {raw!r}')
+        return float(raw)
+    if kind == 'optional_float':
+        return (
+            None
+            if raw is None
+            else _decode_field(zf, raw, 'float', like=like, context=context)
+        )
     raise ValueError(f'Unsupported field kind {kind!r}')
 
 
@@ -377,12 +399,13 @@ def save(
     :class:`~jax_spin.models.LowRankSparseIsing`,
     :class:`~jax_spin.models.LatticeIsing`,
     :class:`~jax_spin.models.KineticIsing`,
-    :class:`~jax_spin.models.Interpolated`, and
-    :class:`~jax_spin.models.NonlinearIsing` with built-in potentials—can
+    :class:`~jax_spin.models.Interpolated`,
+    :class:`~jax_spin.models.NonlinearIsing` with built-in potentials, and
+    :class:`~jax_spin.models.DenseAssociativeMemory` with built-in interactions—can
     be reloaded directly with ``jxs.load(path)``. Custom :class:`~jax_spin.models.SpinModel`
-    subclasses and ``NonlinearIsing`` instances with arbitrary callable or
-    Equinox module potentials are also saved and can be reloaded by passing a
-    template via ``jxs.load(path, like=template)``.
+    subclasses and ``NonlinearIsing`` / ``DenseAssociativeMemory`` instances with
+    arbitrary callable or Equinox module potentials/interactions are also saved
+    and can be reloaded by passing a template via ``jxs.load(path, like=template)``.
 
     Args:
         path: Destination file path or writable binary file-like object.
@@ -461,10 +484,12 @@ def load(
         path: Path or readable binary file-like object for an archive created by
             :func:`save`.
         like: Optional template model. Not needed for built-in models (including
-            :class:`~jax_spin.models.NonlinearIsing` with built-in potentials).
-            Required when reloading custom :class:`~jax_spin.models.SpinModel`
-            subclasses or ``NonlinearIsing`` instances with arbitrary callable
-            or Equinox module potentials.
+            :class:`~jax_spin.models.NonlinearIsing` with built-in potentials and
+            :class:`~jax_spin.models.DenseAssociativeMemory` with built-in
+            interactions). Required when reloading custom
+            :class:`~jax_spin.models.SpinModel` subclasses or ``NonlinearIsing`` /
+            ``DenseAssociativeMemory`` instances with arbitrary callable or
+            Equinox module potentials/interactions.
 
     Returns:
         The reconstructed model instance.

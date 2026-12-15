@@ -50,8 +50,8 @@ Use `jxs.sample` to collect equilibrium draws, `jxs.sampling.advance_chain` to r
 
 | Module | Capabilities | Guide |
 | --- | --- | --- |
-| `jxs.models` | `SpinModel` → `EnergyModel` / `KineticModel` hierarchy: `Ising`, `Independent`, `SparseIsing`, `LowRankSparseIsing`, `LatticeIsing`, `NonlinearIsing`, `KineticIsing`, and `Interpolated` | [Models](https://github.com/fmottes/jax-spin/blob/main/docs/models/README.md) |
-| `jxs.inference` | Analytic (Mean-Field, TAP, IP, SM, Bethe), `IndependentMLE`, `ExactMLE`, `Pseudolikelihood`, `DecoupledPseudolikelihood`, MCMC-`MLE` (+ `SNIS`), `NCE`, and `KineticMLE` with shared `Penalty` and `LBFGS` / `FISTA` / `Optax` solvers | [Inference](https://github.com/fmottes/jax-spin/blob/main/docs/inference/README.md) |
+| `jxs.models` | `SpinModel` → `EnergyModel` / `KineticModel` hierarchy: `Ising`, `Independent`, `SparseIsing`, `LowRankSparseIsing`, `LatticeIsing`, `NonlinearIsing`, `DenseAssociativeMemory` (`ModernHopfield`), `KineticIsing`, and `Interpolated` | [Models](https://github.com/fmottes/jax-spin/blob/main/docs/models/README.md) |
+| `jxs.inference` | Analytic (Mean-Field, TAP, IP, SM, Bethe), associative-memory (`Hebb`, `Storkey`, `KanterSompolinsky`), `IndependentMLE`, `ExactMLE`, `Pseudolikelihood`, `DecoupledPseudolikelihood`, MCMC-`MLE` (+ `SNIS`), `NCE`, and `KineticMLE` with shared `Penalty` and `LBFGS` / `FISTA` / `Optax` solvers | [Inference](https://github.com/fmottes/jax-spin/blob/main/docs/inference/README.md) |
 | `jxs.sampling` | JIT-compiled `Gibbs` (with automatic colored block updates for sparse/lattice models), `Metropolis`, `ParallelTempering`, `advance_chain` / `evolve`, and convergence diagnostics (`ess`, `rhat`, `autocorrelation`) | [Sampling](https://github.com/fmottes/jax-spin/blob/main/docs/sampling/README.md) |
 | `jxs.estimation` | `Exact` partition functions ($N \le 24$), Annealed Importance Sampling (`AIS`), Stepping-Stone & Thermodynamic Integration from `ParallelTempering`, `log_prob`, `nll`, `log_transition_prob`, `transition_nll`, `bits_per_spin`, and `rao_blackwell_moments` | [Estimation](https://github.com/fmottes/jax-spin/blob/main/docs/estimation/README.md) |
 | `jxs.stats`, `graphs`, `constraints` | Empirical moments, Marchenko–Pastur covariance denoising, lattice and $k$-NN graphs & mask/edge conversions, composable training projections, and pickle-free `save`/`load` | [Utilities](https://github.com/fmottes/jax-spin/blob/main/docs/utilities.md) |
@@ -73,7 +73,7 @@ H(s) = -\frac{1}{2} s^\top J s - h^\top s, \qquad J = J^\top, \quad \mathrm{diag
 ## Documentation & Examples
 
 - [`docs/`](https://github.com/fmottes/jax-spin/blob/main/docs/README.md) — Mathematical formulations, API guides, and worked examples across models, inference, sampling, estimation, and utilities.
-- [`examples/`](https://github.com/fmottes/jax-spin/tree/main/examples) — Jupyter notebooks for getting started, inverse-Ising comparisons, MCMC diagnostics, structured/sparse models, and kinetic Ising trajectories.
+- [`examples/`](https://github.com/fmottes/jax-spin/tree/main/examples) — Jupyter notebooks for getting started, inverse-Ising comparisons, associative memory, MCMC diagnostics, structured/sparse models, and kinetic Ising trajectories.
 
 ## Citation
 

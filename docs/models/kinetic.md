@@ -20,7 +20,7 @@ where $\sigma(x) = (1 + e^{-x})^{-1}$.
 - `effective_fields(state)` — computes $\theta(s) = J s + h$ (supports shape `(N,)` or `(..., N)`).
 - `conditional_logits(state)` — computes $2\theta(s)$.
 - `log_transition_prob(state_t, state_next)` — exact log transition probability $`-\sum_i \mathrm{softplus}(-s'_i\,\mathrm{logit}_i(s))`$ in nats (scalar for 1D inputs or shape `(...)` for batched inputs).
-- `step(state, *, temperature=1.0, clamp_spins=None, key)` — draws a single exact synchronous next state $s(t+1)$ in `jnp.int8` given $s(t)$ (supports 1D `(N,)` or batched `(..., N)` states, with optional `clamp_spins={idx: -1 | +1}` holding selected spins fixed).
+- `step(state, *, temperature=1.0, clamp_spins=None, key)` — draws a single exact synchronous next state $s(t+1)$ in `jnp.int8` given $s(t)$ (supports 1D `(N,)` or batched `(..., N)` states, `temperature >= 0.0` with exact deterministic $T = 0$ sign updates and unbiased 50/50 tie-breaking at zero field, and optional `clamp_spins={idx: -1 | +1}` holding selected spins fixed).
 
 ### Rollouts & Likelihood Evaluation via Top-Level Verbs
 - `jxs.evolve(model, n_steps=100, key=key)` rolls out synchronous transitions. It returns `(n_steps + 1, N)` or `(B, n_steps + 1, N)`, including the clamped initial state at index zero. Use `return_trajectory=False` to obtain only the terminal state.

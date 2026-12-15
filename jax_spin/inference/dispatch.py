@@ -13,6 +13,7 @@ from jax_spin.inference.analytic import (
     MeanField,
     SessakMonasson,
 )
+from jax_spin.inference.associative import Hebb, KanterSompolinsky, Storkey
 from jax_spin.inference.exact import ExactMLE
 from jax_spin.inference.independent import IndependentMLE
 from jax_spin.inference.kinetic import KineticMLE
@@ -26,6 +27,8 @@ from jax_spin.models import EnergyModel, Independent, Ising, KineticIsing, Kinet
 from jax_spin.stats import _validate_transition_pairs
 
 _Analytic = MeanField | TAP | IndependentPair | SessakMonasson | Bethe
+_ClosedFormIsing = _Analytic | KanterSompolinsky
+_IncrementalAssociative = Hebb | Storkey
 _DEFAULT_KINETIC_MLE = KineticMLE()
 
 
@@ -54,7 +57,27 @@ class FitAdapter[InitT, ResultT: FitResult[Any]]:
 @overload
 def fit(
     X: jnp.ndarray,
-    method: _Analytic,
+    method: _ClosedFormIsing,
+    *,
+    init_model: None = ...,
+    key: jnp.ndarray | None = ...,
+) -> FitResult[Ising]: ...
+
+
+@overload
+def fit[ModelT: Ising](
+    X: jnp.ndarray,
+    method: _IncrementalAssociative,
+    *,
+    init_model: ModelT,
+    key: jnp.ndarray | None = ...,
+) -> FitResult[ModelT]: ...
+
+
+@overload
+def fit(
+    X: jnp.ndarray,
+    method: _IncrementalAssociative,
     *,
     init_model: None = ...,
     key: jnp.ndarray | None = ...,
@@ -224,8 +247,10 @@ def fit(
     ``Pseudolikelihood()``, ``Bethe()``, ``MLE()``, or ``KineticMLE()``) or a
     :class:`FitAdapter`. Initializes a dense ``Ising`` (or ``KineticIsing`` for
     ``KineticMLE``) when ``init_model=None``; pass ``init_model`` to warm-start
-    or fit a structured/custom model. Closed-form estimators construct the model
-    directly and require ``init_model=None``. Stochastic methods (``MLE``,
+    or fit a structured/custom model. Closed-form analytic estimators,
+    ``IndependentMLE``, and ``KanterSompolinsky`` construct the model directly and
+    require ``init_model=None``; ``Hebb`` and ``Storkey`` optionally accept an
+    ``Ising`` ``init_model`` for incremental updates. Stochastic methods (``MLE``,
     ``NCE``, and minibatched ``Pseudolikelihood``) require a PRNG ``key``;
     deterministic methods accept and ignore ``key``.
     """
@@ -252,7 +277,13 @@ def fit(
         if init_model is not None and not isinstance(init_model, KineticModel):
             raise TypeError('init_model must be a KineticModel or None')
         return method._fit(init_model, X)
-    if isinstance(method, (_Analytic, IndependentMLE)):
+    if isinstance(method, (Hebb, Storkey)):
+        if init_model is not None and not isinstance(init_model, Ising):
+            raise TypeError(
+                f'{type(method).__name__} requires an Ising init_model or None'
+            )
+        return method._fit(init_model, X)
+    if isinstance(method, (_Analytic, KanterSompolinsky, IndependentMLE)):
         if init_model is not None:
             raise TypeError(f'{type(method).__name__} requires init_model=None')
         return method._fit(X)

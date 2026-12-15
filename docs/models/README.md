@@ -4,6 +4,7 @@
 
 - **[`ising.md`](ising.md)** — `Ising` and `Independent`
 - **[`nonlinear.md`](nonlinear.md)** — `NonlinearIsing`, anchored scalar potentials (`Potential`, `IdentityPotential`, `PiecewiseLinearPotential`, `PerSitePotential`), `jax_spin.constraints`, and `jax_spin.graphs`
+- **[`associative.md`](associative.md)** — `DenseAssociativeMemory` (`ModernHopfield`) and overlap interactions (`Interaction`, `PolynomialInteraction`, `LogSumExpInteraction`)
 - **[`structured.md`](structured.md)** — `SparseCouplings`, `SparseIsing`, `LowRankSparseIsing`, `LatticeIsing`, and `Interpolated`
 - **[`kinetic.md`](kinetic.md)** — Non-equilibrium synchronous `KineticIsing`
 
@@ -13,7 +14,7 @@
 
 All models in `jax_spin.models` inherit from `SpinModel` (`jax_spin.models.base`), which defines the shared spin-model contract (`n_spins`, `conditional_logits(state)`, `unpenalized_fields = ("h",)`, `symmetric_couplings = False`, `project_invariants()`, and `project_gradient(grad)`):
 
-- **`EnergyModel(SpinModel)`** — equilibrium energy-based models defining $P(s) = Z^{-1}\exp(-H(s))$: `Ising`, `Independent`, `SparseIsing`, `LowRankSparseIsing`, `LatticeIsing`, `NonlinearIsing`, `Interpolated`.
+- **`EnergyModel(SpinModel)`** — equilibrium energy-based models defining $P(s) = Z^{-1}\exp(-H(s))$: `Ising`, `Independent`, `SparseIsing`, `LowRankSparseIsing`, `LatticeIsing`, `NonlinearIsing`, `DenseAssociativeMemory` (`ModernHopfield`), `Interpolated`.
 - **`KineticModel(SpinModel)`** — pure mathematical specification for discrete-time synchronous Markov chains defining $`P(s' \mid s) = \prod_i \sigma(s'_i\,\mathrm{logit}_i(s))`$: `KineticIsing` (and any user-defined `KineticModel` subclass). Exposes `log_transition_prob(state_t, state_next)` and `step(state, *, temperature=1.0, clamp_spins=None, key)`; trajectory rollouts, likelihoods, and inference use `jxs.evolve`, `jxs.log_transition_prob`, `jxs.transition_nll`, and `jxs.fit` / `KineticMLE`.
 
 ### The `EnergyModel` Conditional-Logit Protocol
@@ -23,7 +24,7 @@ Every concrete `EnergyModel` subclass implements:
 - `n_spins -> int` — number of spins $N$.
 
 The base class derives batch and conditional calculations from `energy` and supplies identity projections. Subclasses may override these methods.
-- `batch_energy(states) -> (M,)` — defaults to `eqx.filter_vmap(self.energy)(states)`; overridden with fast vectorized implementations on `Ising`, `Independent`, `SparseIsing`, `LowRankSparseIsing`, `LatticeIsing`, and `Interpolated`
+- `batch_energy(states) -> (M,)` — defaults to `eqx.filter_vmap(self.energy)(states)`; overridden with fast vectorized implementations on `Ising`, `Independent`, `SparseIsing`, `LowRankSparseIsing`, `LatticeIsing`, `DenseAssociativeMemory`, and `Interpolated`
 - `conditional_logit(state, idx) -> scalar`
 - `conditional_logits(state) -> (N,)`
 - `energy_diff(state, idx) -> scalar` — exact single-flip energy change $`s_i\,\mathrm{logit}_i(s)`$
@@ -92,8 +93,8 @@ class UniformFieldModel(jxs.models.EnergyModel):
 
 All models persist via declarative I/O schemas to a self-contained, pickle-free ZIP archive (UTF-8 JSON metadata + `.npy` array payloads) using `jxs.save(path, model, *, compressed=False)` and `jxs.load(path, *, like=None)`. Filesystem writes are atomic (via a temporary file and `os.replace`), and `path` also accepts binary file-like streams (`IO[bytes]`, e.g. `io.BytesIO`):
 
-- **Built-in models:** `Ising`, `Independent`, `SparseIsing`, `SparseCouplings`, `LowRankSparseIsing`, `LatticeIsing`, `KineticIsing`, `Interpolated`, and `NonlinearIsing` with built-in potentials (`IdentityPotential`, `PiecewiseLinearPotential`, `PerSitePotential`) reconstruct automatically with `jxs.load(path)` (no template required).
-- **Custom models & potentials:** User-defined `SpinModel` (`EnergyModel` / `KineticModel`) subclasses and `NonlinearIsing` instances with arbitrary callable or Equinox module potentials save their array leaves and reload cleanly via `jxs.load(path, like=template)`.
+- **Built-in models:** `Ising`, `Independent`, `SparseIsing`, `SparseCouplings`, `LowRankSparseIsing`, `LatticeIsing`, `KineticIsing`, `Interpolated`, `NonlinearIsing` with built-in potentials (`IdentityPotential`, `PiecewiseLinearPotential`, `PerSitePotential`), and `DenseAssociativeMemory` with built-in interactions (`PolynomialInteraction`, `LogSumExpInteraction`) reconstruct automatically with `jxs.load(path)` (no template required).
+- **Custom models, potentials & interactions:** User-defined `SpinModel` (`EnergyModel` / `KineticModel`) subclasses, `NonlinearIsing` instances with arbitrary callable or Equinox module potentials, and `DenseAssociativeMemory` instances with arbitrary callable or Equinox module interactions save their array leaves and reload cleanly via `jxs.load(path, like=template)`.
 
 ```python
 import jax_spin as jxs

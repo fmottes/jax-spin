@@ -4,6 +4,8 @@ Provides stateless, composable estimators returning :class:`FitResult`:
 - Analytic / closed-form: :class:`MeanField`, :class:`TAP`,
   :class:`IndependentPair`, :class:`SessakMonasson`, :class:`Bethe`,
   :class:`IndependentMLE`.
+- Associative-memory learning rules: :class:`Hebb`, :class:`Storkey`,
+  :class:`KanterSompolinsky` (alias :data:`HopfieldPseudoinverse`).
 - Sampling-free iterative: :class:`Pseudolikelihood`, :class:`DecoupledPseudolikelihood`,
   :class:`NCE`, :class:`KineticMLE`.
 - Exact & MCMC-based: :class:`ExactMLE` (deterministic exact enumeration for
@@ -20,6 +22,12 @@ from jax_spin.inference.analytic import (
     IndependentPair,
     MeanField,
     SessakMonasson,
+)
+from jax_spin.inference.associative import (
+    Hebb,
+    HopfieldPseudoinverse,
+    KanterSompolinsky,
+    Storkey,
 )
 from jax_spin.inference.dispatch import FitAdapter, fit, fit_moments, fit_transitions
 from jax_spin.inference.exact import ExactMLE
@@ -45,8 +53,11 @@ __all__ = [
     'ExactMLE',
     'FitAdapter',
     'FitResult',
+    'Hebb',
+    'HopfieldPseudoinverse',
     'IndependentMLE',
     'IndependentPair',
+    'KanterSompolinsky',
     'KineticMLE',
     'MeanField',
     'NCEResult',
@@ -56,6 +67,7 @@ __all__ = [
     'Pseudolikelihood',
     'SessakMonasson',
     'Solver',
+    'Storkey',
     'fit',
     'fit_moments',
     'fit_transitions',

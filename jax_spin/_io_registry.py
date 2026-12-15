@@ -11,6 +11,8 @@ FieldKind = Literal[
     'int_tuple',
     'int_tuple_list',
     'bool',
+    'float',
+    'optional_float',
 ]
 
 _IO_SCHEMAS: dict[type[Any], dict[str, FieldKind]] = {}

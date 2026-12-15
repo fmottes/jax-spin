@@ -7,7 +7,11 @@ import equinox as eqx
 import jax
 import jax.numpy as jnp
 
-from jax_spin.models._validation import pack_clamp_spins, validate_temperature
+from jax_spin.models._validation import (
+    gibbs_plus_prob,
+    pack_clamp_spins,
+    validate_temperature,
+)
 
 
 def _kinetic_draw_next(
@@ -20,8 +24,7 @@ def _kinetic_draw_next(
 ) -> jnp.ndarray:
     """Draw one synchronous next state from ``model`` with optional spin clamping."""
     raw_logits = model.conditional_logits(state)
-    logits = raw_logits * beta
-    draws = jax.random.bernoulli(key, jax.nn.sigmoid(logits))
+    draws = jax.random.bernoulli(key, gibbs_plus_prob(raw_logits, beta))
     sampled = jnp.where(draws, jnp.int8(1), jnp.int8(-1))
     return jnp.where(is_clamped, clamped_values, sampled)
 
@@ -176,8 +179,10 @@ class KineticModel(SpinModel, ABC):
 
         Args:
             state: Current spin configuration(s) of shape ``(N,)`` or ``(..., N)``.
-            temperature: Positive sampling temperature ``T > 0`` scaling
-                conditional logits by ``1 / T``. Default is ``1.0``.
+            temperature: Non-negative sampling temperature ``T >= 0`` scaling
+                conditional logits by ``1 / T`` (``T = 0.0`` gives deterministic
+                zero-temperature updates with unbiased 50/50 tie-breaking at zero
+                field). Default is ``1.0``.
             clamp_spins: Optional mapping ``{spin_idx: -1 | +1}`` holding
                 selected spins fixed in the input and sampled next state.
             key: JAX PRNG key.

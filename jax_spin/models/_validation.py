@@ -36,11 +36,23 @@ def validate_nonneg_int(value: int, name: str) -> int:
     return int(value)
 
 
+def _is_bool_like(value: object) -> bool:
+    """Return ``True`` for Python/NumPy bools and boolean-dtype arrays."""
+    return isinstance(value, (bool, np.bool_)) or getattr(
+        value, 'dtype', None
+    ) == np.dtype(bool)
+
+
+def validate_finite_real(value: float, name: str) -> float:
+    """Validate that ``value`` is a finite real number (rejecting booleans)."""
+    if _is_bool_like(value) or not math.isfinite(value):
+        raise ValueError(f'{name} must be finite, got {value!r}')
+    return float(value)
+
+
 def validate_pos_finite(value: float, name: str) -> float:
-    """Validate that ``value`` is a positive finite real number (rejecting ``bool``)."""
-    if isinstance(value, (bool, np.bool_)) or not (
-        math.isfinite(value) and value > 0.0
-    ):
+    """Validate that ``value`` is a positive finite real number (rejecting booleans)."""
+    if _is_bool_like(value) or not (math.isfinite(value) and value > 0.0):
         raise ValueError(f'{name} must be positive and finite, got {value!r}')
     return float(value)
 
@@ -51,9 +63,16 @@ def acc_float_dtype() -> jnp.dtype:
 
 
 def validate_temperature(temperature: float) -> jnp.ndarray:
-    """Validate a positive temperature and return a finite inverse temperature."""
-    temp = validate_pos_finite(temperature, 'temperature')
+    """Validate a non-negative finite temperature and return inverse temperature ``beta``.
+
+    ``temperature == 0.0`` maps to ``beta = +inf`` (zero-temperature dynamics).
+    Positive temperatures too small for ``1 / T`` to remain finite in the active
+    floating-point dtype still raise ``ValueError``.
+    """
+    temp = validate_nonneg_finite(temperature, 'temperature')
     dtype = acc_float_dtype()
+    if temp == 0.0:
+        return jnp.asarray(jnp.inf, dtype=dtype)
     inverse = 1.0 / temp
     if inverse > float(np.finfo(dtype).max):
         raise ValueError(
@@ -63,11 +82,23 @@ def validate_temperature(temperature: float) -> jnp.ndarray:
     return jnp.asarray(inverse, dtype=dtype)
 
 
+def gibbs_plus_prob(logits: jnp.ndarray, beta: jnp.ndarray) -> jnp.ndarray:
+    """Compute ``sigmoid(beta * logits)`` with exact ``T -> 0+`` limit at ``beta = +inf``.
+
+    At ``beta = +inf``, returns ``1.0`` for ``logits > 0``, ``0.0`` for
+    ``logits < 0``, and ``0.5`` for ``logits == 0`` (unbiased tie-breaking),
+    while preserving ``NaN`` inputs.
+    """
+    is_zero_temp = jnp.isposinf(beta)
+    safe_beta = jnp.where(is_zero_temp, jnp.asarray(1.0, dtype=beta.dtype), beta)
+    finite_prob = jax.nn.sigmoid(logits * safe_beta)
+    zero_temp_prob = 0.5 * (1.0 + jnp.sign(logits).astype(finite_prob.dtype))
+    return jnp.where(is_zero_temp, zero_temp_prob, finite_prob)
+
+
 def validate_nonneg_finite(value: float, name: str) -> float:
-    """Validate that ``value`` is a non-negative finite real number (rejecting ``bool``)."""
-    if isinstance(value, (bool, np.bool_)) or not (
-        math.isfinite(value) and value >= 0.0
-    ):
+    """Validate that ``value`` is a non-negative finite real number (rejecting booleans)."""
+    if _is_bool_like(value) or not (math.isfinite(value) and value >= 0.0):
         raise ValueError(f'{name} must be non-negative and finite, got {value!r}')
     return float(value)
 

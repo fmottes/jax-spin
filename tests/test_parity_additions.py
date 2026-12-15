@@ -1,7 +1,5 @@
 """Tests for post-refactor parity fixes and selected API additions."""
 
-from dataclasses import FrozenInstanceError
-
 import equinox as eqx
 import jax
 import jax.numpy as jnp
@@ -56,30 +54,6 @@ def test_independent_and_sparse_constructors() -> None:
     assert float(jnp.linalg.norm(sp.weights)) > 0.0
     assert float(jnp.linalg.norm(sp.h)) > 0.0
     assert jnp.array_equal(sp.to_dense().J, sp.to_dense().J.T)
-
-
-def test_result_dataclasses_are_frozen() -> None:
-    key = jax.random.PRNGKey(1)
-    model = mdl.Ising.random(3, key=key)
-    with jax.enable_x64():
-        ais_res = jxs.log_partition(model, est.AIS(n_betas=4, n_chains=4), key=key)
-        pt_res = jxs.sample(
-            model, smp.ParallelTempering(n_betas=3, n_samples=4, burn_in=1), key=key
-        )
-        pt_lz = jxs.estimation.log_partition_from_pt(pt_res)
-    diag = smp.summarize_diagnostics(
-        jxs.sample(model, smp.Gibbs(n_samples=20, burn_in=2), key=key),
-        verbose=False,
-    )
-
-    with pytest.raises(FrozenInstanceError):
-        ais_res.log_z = jnp.asarray(0.0)  # type: ignore[misc]
-    with pytest.raises(FrozenInstanceError):
-        pt_res.base_log_z = jnp.asarray(0.0)  # type: ignore[misc]
-    with pytest.raises(FrozenInstanceError):
-        pt_lz.log_z = jnp.asarray(0.0)  # type: ignore[misc]
-    with pytest.raises(FrozenInstanceError):
-        diag.ess = 0.0  # type: ignore[misc]
 
 
 def test_kinetic_clamp_spins_in_step_trajectory_and_evolve() -> None:

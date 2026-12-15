@@ -18,7 +18,12 @@ class KineticSubclass(models.KineticIsing):
     pass
 
 
-def check(X: jnp.ndarray, equilibrium: DenseSubclass, kinetic: KineticSubclass) -> None:
+def check(
+    X: jnp.ndarray,
+    equilibrium: DenseSubclass,
+    kinetic: KineticSubclass,
+    dam: models.DenseAssociativeMemory,
+) -> None:
     key = jax.random.key(0)
 
     def project(model: models.Ising) -> models.Ising:
@@ -44,6 +49,18 @@ def check(X: jnp.ndarray, equilibrium: DenseSubclass, kinetic: KineticSubclass) 
     )
     assert_type(jxs.fit(X, inf.ExactMLE(), key=key), inf.FitResult[models.Ising])
     assert_type(jxs.fit(X, inf.MeanField(), key=key), inf.FitResult[models.Ising])
+    assert_type(jxs.fit(X, inf.Hebb()), inf.FitResult[models.Ising])
+    assert_type(
+        jxs.fit(X, inf.Hebb(), init_model=equilibrium),
+        inf.FitResult[DenseSubclass],
+    )
+    assert_type(jxs.fit(X, inf.Storkey(), key=key), inf.FitResult[models.Ising])
+    assert_type(
+        jxs.fit(X, inf.Storkey(), init_model=equilibrium),
+        inf.FitResult[DenseSubclass],
+    )
+    assert_type(jxs.fit(X, inf.KanterSompolinsky()), inf.FitResult[models.Ising])
+    assert_type(jxs.fit(X, inf.HopfieldPseudoinverse()), inf.FitResult[models.Ising])
     assert_type(
         inf.fit_moments(
             inf.ExactMLE(), magnetizations=X, covariance=X, init_model=equilibrium
@@ -63,6 +80,26 @@ def check(X: jnp.ndarray, equilibrium: DenseSubclass, kinetic: KineticSubclass) 
     assert_type(
         jxs.fit(X, inf.NCE(), init_model=equilibrium, key=key),
         inf.NCEResult[DenseSubclass],
+    )
+    assert_type(
+        jxs.fit(X, inf.Pseudolikelihood(), init_model=dam),
+        inf.FitResult[models.DenseAssociativeMemory],
+    )
+    assert_type(
+        jxs.fit(X, inf.ExactMLE(), init_model=dam),
+        inf.FitResult[models.DenseAssociativeMemory],
+    )
+    assert_type(
+        jxs.fit(X, inf.MLE(), init_model=dam, key=key),
+        inf.FitResult[models.DenseAssociativeMemory],
+    )
+    assert_type(
+        jxs.fit(X, inf.NCE(), init_model=dam, key=key),
+        inf.NCEResult[models.DenseAssociativeMemory],
+    )
+    assert_type(
+        models.ModernHopfield.logsumexp(X),
+        models.DenseAssociativeMemory,
     )
     assert_type(
         jxs.fit(X, inf.KineticMLE(), init_model=kinetic),
@@ -95,7 +132,17 @@ def check(X: jnp.ndarray, equilibrium: DenseSubclass, kinetic: KineticSubclass) 
     jxs.fit(X, inf.Pseudolikelihood(), init_model=kinetic)  # type: ignore[call-overload]
     jxs.fit(X, inf.KineticMLE(), init_model=equilibrium)  # type: ignore[call-overload]
     jxs.fit(X, inf.MeanField(), init_model=equilibrium)  # type: ignore[call-overload]
+    jxs.fit(X, inf.KanterSompolinsky(), init_model=equilibrium)  # type: ignore[call-overload]
+    jxs.fit(X, inf.HopfieldPseudoinverse(), init_model=equilibrium)  # type: ignore[call-overload]
+    jxs.fit(X, inf.Hebb(), init_model=kinetic)  # type: ignore[call-overload]
+    jxs.fit(X, inf.Hebb(), init_model=dam)  # type: ignore[call-overload]
+    jxs.fit(X, inf.Storkey(), init_model=kinetic)  # type: ignore[call-overload]
+    jxs.fit(X, inf.Storkey(), init_model=dam)  # type: ignore[call-overload]
+    jxs.fit(X, inf.DecoupledPseudolikelihood(), init_model=dam)  # type: ignore[call-overload]
     jxs.fit(X, adapter, init_model=kinetic)  # type: ignore[misc]
     jxs.fit(X, adapter)  # type: ignore[arg-type]
     inf.fit_moments(inf.MeanField(), magnetizations=X)  # type: ignore[call-overload]
+    inf.fit_moments(inf.Hebb(), magnetizations=X, covariance=X)  # type: ignore[call-overload]
+    inf.fit_moments(inf.Storkey(), magnetizations=X, covariance=X)  # type: ignore[call-overload]
+    inf.fit_moments(inf.KanterSompolinsky(), magnetizations=X, covariance=X)  # type: ignore[call-overload]
     inf.fit_moments(inf.MeanField(), magnetizations=X, covariance=X, second_moments=X)  # type: ignore[call-overload]

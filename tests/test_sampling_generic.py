@@ -138,7 +138,7 @@ def test_evolve_rejects_negative_steps(kernel):
 @pytest.mark.parametrize(
     'kernel', [smp.GibbsKernel, smp.MetropolisKernel], ids=['gibbs', 'metropolis']
 )
-@pytest.mark.parametrize('temperature', [0.0, -1.0, float('nan'), float('inf')])
+@pytest.mark.parametrize('temperature', [-1.0, float('nan'), float('inf')])
 def test_evolve_rejects_invalid_temperature(kernel, temperature):
     with pytest.raises(ValueError, match='temperature'):
         smp.advance_chain(

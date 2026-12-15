@@ -85,16 +85,20 @@ def test_version_matches_package_metadata():
         'AIS',
         'Bethe',
         'DecoupledPseudolikelihood',
+        'DenseAssociativeMemory',
         'EnergyModel',
         'Exact',
         'ExactMLE',
         'FitAdapter',
         'Gibbs',
+        'Hebb',
+        'HopfieldPseudoinverse',
         'Independent',
         'IndependentMLE',
         'IndependentPair',
         'Interpolated',
         'Ising',
+        'KanterSompolinsky',
         'KineticIsing',
         'KineticMLE',
         'KineticModel',
@@ -103,6 +107,7 @@ def test_version_matches_package_metadata():
         'MLE',
         'MeanField',
         'Metropolis',
+        'ModernHopfield',
         'NCE',
         'NonlinearIsing',
         'ParallelTempering',
@@ -110,6 +115,7 @@ def test_version_matches_package_metadata():
         'SessakMonasson',
         'SparseIsing',
         'SpinModel',
+        'Storkey',
         'TAP',
         '__version__',
         'bits_per_spin',
@@ -450,6 +456,8 @@ def test_likelihood_coerces_sequence_and_supports_kinetic_model_and_ais_repr(
         AIS(betas=jnp.array([0.0, 1.0]), n_chains=_ISING_N_CHAINS),
         key=jax.random.PRNGKey(43),
     )
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        ais_res.log_z = jnp.asarray(0.0)  # type: ignore[misc]
     rep = repr(ais_res)
     assert rep.startswith('AISResult(')
     assert 'Array(' not in rep

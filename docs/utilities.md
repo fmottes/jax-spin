@@ -134,8 +134,8 @@ est_kin_fast = jxs.inference.KineticMLE(
 - **No silent suffixing:** Any filename or extension (e.g. `"model.jxs"`, `"checkpoint.zip"`) is used verbatim.
 - **Atomic writes:** Saving to a filesystem path writes to a temporary file in the target directory and commits via `os.replace`, preventing partially written checkpoints.
 - **Stream support:** Both `jxs.save` and `jxs.load` accept binary file-like objects (`io.BytesIO`, open binary handles) in addition to `str` / `os.PathLike`.
-- **Built-in models reload directly:** `Ising`, `Independent`, `SparseCouplings`, `SparseIsing`, `LowRankSparseIsing`, `LatticeIsing`, `KineticIsing`, `Interpolated`, and `NonlinearIsing` with built-in potentials (`IdentityPotential`, `PiecewiseLinearPotential`, `PerSitePotential`) declare schemas internally and reload via `jxs.load(path)` with no extra arguments.
-- **Custom models & potentials:** Any custom `SpinModel` subclass or `NonlinearIsing` with an arbitrary callable / Equinox module potential is saved as a `custom_pytree` and reloaded by passing a structural template via `jxs.load(path, like=template)` (which verifies module/qualname, leaf count, and leaf shapes).
+- **Built-in models reload directly:** `Ising`, `Independent`, `SparseCouplings`, `SparseIsing`, `LowRankSparseIsing`, `LatticeIsing`, `KineticIsing`, `Interpolated`, `NonlinearIsing` with built-in potentials (`IdentityPotential`, `PiecewiseLinearPotential`, `PerSitePotential`), and `DenseAssociativeMemory` with built-in interactions (`PolynomialInteraction`, `LogSumExpInteraction`) declare schemas internally and reload via `jxs.load(path)` with no extra arguments.
+- **Custom models, potentials & interactions:** Any custom `SpinModel` subclass, `NonlinearIsing` with an arbitrary callable / Equinox module potential, or `DenseAssociativeMemory` with an arbitrary callable / Equinox module interaction is saved as a `custom_pytree` and reloaded by passing a structural template via `jxs.load(path, like=template)` (which verifies module/qualname, leaf count, and leaf shapes).
 - **Save models, not results:** Pass `result.model` (not `FitResult` or `NCEResult`) to `jxs.save`.
 
 ```python
