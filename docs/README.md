@@ -1,6 +1,6 @@
 # `jax-spin` Documentation
 
-Standalone Markdown guides mirroring the `jax_spin/` package layout (`v0.1.0`).
+Standalone Markdown guides mirroring the `jax_spin/` package layout (`v0.2.0`).
 
 Standard import convention: `import jax_spin as jxs` (top-level verbs `jxs.fit`, `jxs.sample`, `jxs.evolve`, `jxs.log_partition`, `jxs.log_prob`, `jxs.nll`, `jxs.log_transition_prob`, `jxs.transition_nll`, `jxs.bits_per_spin`, `jxs.save`, `jxs.load`; submodules `models`, `inference`, `sampling`, `estimation`, `constraints`, `graphs`, `stats`).
 

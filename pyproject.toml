@@ -1,6 +1,6 @@
 [project]
 name = "jax-spin"
-version = "0.1.0"
+version = "0.2.0"
 description = "JAX-accelerated inference for spin models"
 readme = "README.md"
 requires-python = ">=3.12"

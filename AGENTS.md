@@ -4,7 +4,7 @@ Guidance for coding agents working in `jax-spin`.
 
 ## Overview & Layout
 
-`jax-spin` (`v0.1.0`) is a JAX/Equinox library for inverse Ising inference and generalized binary energy-based models ($s_i \in \lbrace -1, +1 \rbrace$). Standard import convention: `import jax_spin as jxs`.
+`jax-spin` (`v0.2.0`) is a JAX/Equinox library for inverse Ising inference and generalized binary energy-based models ($s_i \in \lbrace -1, +1 \rbrace$). Standard import convention: `import jax_spin as jxs`.
 
 - `jax_spin/` — library source:
   - `__init__.py` — top-level verbs (`fit`, `sample`, `evolve`, `log_partition`, `log_prob`, `nll`, `log_transition_prob`, `transition_nll`, `bits_per_spin`, `save`, `load`) and submodule exports

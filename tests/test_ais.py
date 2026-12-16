@@ -79,7 +79,7 @@ def _make_custom(n_spins: int, seed: int = 1) -> NonlinearIsing:
 
 
 def test_version_matches_package_metadata():
-    assert jax_spin.__version__ == '0.1.0'
+    assert jax_spin.__version__ == '0.2.0'
     assert jax_spin.__version__ == importlib.metadata.version('jax-spin')
     expected_public = {
         'AIS',
